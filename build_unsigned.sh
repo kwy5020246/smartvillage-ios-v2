@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e
 cd "$(dirname "$0")"
-xcodebuild -project 智慧村务管理.xcodeproj -scheme 智慧村务管理 \
+xcodebuild -project 智慧村务管理/智慧村务管理.xcodeproj -scheme 智慧村务管理 \
   -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
   -archivePath build/智慧村务管理.xcarchive \
   CODE_SIGN_IDENTITY="" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO archive
