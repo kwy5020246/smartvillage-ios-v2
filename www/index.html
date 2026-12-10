@@ -1511,9 +1511,7 @@ function renderHome(){
   var now=new Date();
   var wk=['日','一','二','三','四','五','六'][now.getDay()];
   var hs=householdStats(D.villagers||[]);
-  var stats=[['户籍总户数',hs.households],['户籍总人口',hs.population],
-    ['留守老人',(D.leftElderly||[]).length],['留守儿童',(D.leftChildren||[]).length],
-    ['留守妇女',(D.leftWomen||[]).length],['大龄未婚青年',(D.unmarriedYouth||[]).length]];
+  var stats=[['户籍总户数',hs.households],['户籍总人口',hs.population]];
   var mods='';
   var allItems=[];
   GROUPS.forEach(function(g){g.items.forEach(function(it){allItems.push(it)})});
@@ -2605,7 +2603,7 @@ function renderMe(fromModule){
    '<button class="btn-edit" style="flex:1;padding:11px;border-radius:10px" id="btnReg2">注册账号</button>'+
    '<button class="btn-del" style="flex:1;padding:11px;border-radius:10px" id="btnForgot2">找回密码</button></div></div>'+
    '<div class="grp"><h4>'+ic('doc')+' 关于</h4>'+
-   '<div class="drow"><span class="k">版本</span><span class="v">手机版 v2.42</span></div>'+
+   '<div class="drow"><span class="k">版本</span><span class="v">手机版 v2.43</span></div>'+
    '<div class="drow"><span class="k">功能模块</span><span class="v">16 个</span></div></div></div>'+
    '<div class="note">智慧村务 · 为了方便在手机上使用而设计</div>';
   var bsv=document.getElementById('btnSaveVillage');
