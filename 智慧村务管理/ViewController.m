@@ -31,7 +31,7 @@
     ]];
 
     NSURL *url = [[NSBundle mainBundle] URLForResource:@"index" withExtension:@"html"];
-    if (url) [self.webView loadFileURL:url allowingReadAccessToURL:[url deletingLastPathComponent]];
+    if (url) [self.webView loadFileURL:url allowingReadAccessToURL:[url URLByDeletingLastPathComponent]];
 }
 
 - (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation {
