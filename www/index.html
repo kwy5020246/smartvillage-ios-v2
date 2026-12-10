@@ -143,6 +143,21 @@ a{color:inherit;text-decoration:none}
   color:var(--text);padding:8px 7px;font-size:13px;outline:none}
 .filterbar .pwreset{padding:8px 12px;border-radius:8px;background:var(--primary-l);color:var(--primary);
   font-size:12px;font-weight:600;flex:none}
+/* 村民信息筛选专用网格：每个控件独占单元格，杜绝重叠 */
+.vfilter{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px;
+  background:var(--card);border-radius:12px;box-shadow:var(--sh);margin-bottom:12px}
+.vfilter .vf-item{display:flex;flex-direction:column;gap:6px;min-width:0}
+.vfilter .vf-item>span{font-size:12px;color:var(--sub);font-weight:600;line-height:1.2}
+.vfilter select,.vfilter input[type=number]{width:100%;min-width:0;border:1px solid var(--line);border-radius:8px;
+  background:var(--bg);color:var(--text);padding:9px 8px;font-size:13px;outline:none;box-sizing:border-box}
+.vfilter .vf-range{display:flex;align-items:center;gap:6px;min-width:0}
+.vfilter .vf-range span{flex:none;color:var(--sub);font-size:12px}
+.vfilter .vf-check{display:flex;align-items:center;gap:8px;height:37px;padding:0 10px;border:1px solid var(--line);
+  border-radius:8px;background:var(--bg);font-size:13px;color:var(--text);white-space:nowrap;box-sizing:border-box}
+.vfilter .vf-check input{width:17px;height:17px;flex:none;accent-color:var(--primary);margin:0;padding:0}
+.vfilter .vf-actions{grid-column:1/-1;display:flex;gap:8px}
+.vfilter .vf-actions button{flex:1;min-width:0;padding:10px 8px;border-radius:8px;font-size:12.5px;font-weight:600}
+@media(max-width:360px){.vfilter{grid-template-columns:1fr}}
 /* 村级财务表格：统一左对齐 */
 .tablewrap{background:var(--card);border-radius:14px;box-shadow:var(--sh);overflow-x:auto;margin-bottom:12px}
 .vtable{width:100%;border-collapse:collapse;font-size:12px;text-align:left;min-width:680px}
@@ -460,15 +475,26 @@ function ensureAccounts(){
   D.users=a;
   return a;
 }
+/* 旧数据兼容：取消“双项补贴”选项与补贴对象类型字段后，自动归一化已有记录 */
+function normalizeDisabilitySubsidy(){
+  var list=D.disabilitySubsidy,changed=false;
+  if(!Array.isArray(list))return;
+  list.forEach(function(v){
+    if(v.subsidyType==='双项补贴'){v.subsidyType='残疾人生活补贴';changed=true}
+    if(Object.prototype.hasOwnProperty.call(v,'subsidyObjectType')){delete v.subsidyObjectType;changed=true}
+  });
+  if(changed)DB.set('disabilitySubsidy',list);
+}
 function initData(forceDemo){
   if(!forceDemo&&DB.get('_cleared',0)){
     STORE_KEYS.forEach(function(k){if(k==='users')return;D[k]=DB.get(k,[]);if(D[k]==null)D[k]=[]});
-    ensureAccounts();
+    ensureAccounts();normalizeDisabilitySubsidy();
     syncVirtualStores();return;
   }
   DB.del('_cleared');
   ensureAccounts();
   STORE_KEYS.forEach(function(k){ if(k==='users')return; D[k]=DB.get(k,null); });
+  normalizeDisabilitySubsidy();
   if(!D.villagers||!D.villagers.length){ D.villagers=genVillagers(); }
   if(!D.todo||!D.todo.length){ D.todo=genTodo(); }
   if(!D.partyMember){ D.partyMember=genParty(); }
@@ -537,8 +563,8 @@ function initData(forceDemo){
     disabledFlag:i===0?'是':'否',emptyNestFlag:i===2?'是':'否',remark:''}})}
   if(!D.disabilitySubsidy||!D.disabilitySubsidy.length){ D.disabilitySubsidy=NAMES.slice(0,3).map(function(n,i){return {
     id:uid()+i,name:n,idCard:'52210119601201'+(4401+i),age:String(66-i),
-    subsidyType:['残疾人生活补贴','残疾人护理补贴','双项补贴'][i],
-    subsidyObjectType:['困难残疾人','重度残疾人','困难残疾人'][i],subsidyAmount:String(120+i*60),
+    subsidyType:['残疾人生活补贴','残疾人护理补贴','残疾人生活补贴'][i],
+    subsidyAmount:String(120+i*60),
     disabilityType:['肢体','视力','听力'][i],disabilityLevel:['一级','二级','三级'][i],
     bankName:'农村信用社',bankCard:'6228'+(202600010000+i),remark:''}})}
   if(!D.unmarriedYouth||!D.unmarriedYouth.length){ D.unmarriedYouth=NAMES.slice(10,13).map(function(n,i){return {
@@ -844,8 +870,7 @@ var FIELD_MAP={
     {k:'remark',l:'备注',t:'textarea',full:1}],
   disabilitySubsidy:[{k:'name',l:'姓名',t:'text',req:1},{k:'idCard',l:'身份证号',t:'idcard'},
     {k:'age',l:'年龄',t:'number'},
-    {k:'subsidyType',l:'补贴类型',t:'select',o:['残疾人生活补贴','残疾人护理补贴','双项补贴']},
-    {k:'subsidyObjectType',l:'补贴对象类型',t:'select',o:['困难残疾人','重度残疾人','其他']},
+    {k:'subsidyType',l:'补贴类型',t:'select',o:['残疾人生活补贴','残疾人护理补贴']},
     {k:'subsidyAmount',l:'补贴金额',t:'number'},
     {k:'disabilityType',l:'残疾类别',t:'select',o:['视力','听力','言语','肢体','智力','精神','多重']},
     {k:'disabilityLevel',l:'残疾等级',t:'select',o:['一级','二级','三级','四级']},
@@ -1175,7 +1200,7 @@ var LIST_SUB={
  leftWomen:function(v){return [v.idCard&&('身份证号 '+v.idCard),v.childrenCount&&('子女 '+v.childrenCount+' 人'),v.houseNumber].filter(Boolean).join(' · ')},
  leftChildren:function(v){return [v.schoolingStatus,v.nation,v.houseNumber].filter(Boolean).join(' · ')},
  leftElderly:function(v){return [v.phone,v.emptyNestFlag&&('空巢 '+v.emptyNestFlag),v.disabledFlag&&('失能 '+v.disabledFlag)].filter(Boolean).join(' · ')},
- disabilitySubsidy:function(v){return [v.subsidyType,v.subsidyObjectType,v.subsidyAmount&&('¥'+v.subsidyAmount),v.disabilityType,v.phone].filter(Boolean).join(' · ')},
+ disabilitySubsidy:function(v){return [v.subsidyType,v.subsidyAmount&&('¥'+v.subsidyAmount),v.disabilityType,v.phone].filter(Boolean).join(' · ')},
  unmarriedYouth:function(v){return [v.groupName&&('村组 '+v.groupName),v.age&&(v.age+' 岁')].filter(Boolean).join(' · ')},
  blendedFamily:function(v){return [v.spouseName&&('配偶 '+v.spouseName),v.houseNumber].filter(Boolean).join(' · ')},
  communityCorrection:function(v){return [v.phone,v.crimeType,v.helpStatus].filter(Boolean).join(' · ')},
@@ -1500,16 +1525,19 @@ function filterVillagerList(list){
 function villagerBaseList(){return filterVillagerList(D.villagers||[])}
 function villagerFilterBar(){
   var g=filterVal('villagers','gender'),mn=filterVal('villagers','ageMin'),mx=filterVal('villagers','ageMax');
-  return '<div class="filterbar">'+
-    '<label>性别<select class="vf" data-vfk="gender"><option value="">全部性别</option>'+
+  var only=(villagerOnlyHouseholder||filterVal('villagers','onlyHouseholder')==='1');
+  return '<div class="vfilter">'+
+    '<div class="vf-item"><span>性别</span>'+
+      '<select class="vf" data-vfk="gender"><option value="">全部性别</option>'+
       '<option value="男"'+(g==='男'?' selected':'')+'>男</option>'+
-      '<option value="女"'+(g==='女'?' selected':'')+'>女</option></select></label>'+
-    '<label>年龄段<input class="vf" data-vfk="ageMin" type="number" min="0" placeholder="最小" value="'+esc(mn)+'" style="width:66px"> — '+
-      '<input class="vf" data-vfk="ageMax" type="number" min="0" placeholder="最大" value="'+esc(mx)+'" style="width:66px"> 岁</label>'+
-    '<label style="flex:none;min-width:0"><input type="checkbox" class="vf" data-vfk="onlyHouseholder"'+
-      ((villagerOnlyHouseholder||filterVal('villagers','onlyHouseholder')==='1')?' checked':'')+'> 仅户主</label>'+
-    '<button class="pwreset" id="vFilterReset">重置</button>'+
-    '<button class="actbtn" id="vExpFiltered">导出筛选结果</button></div>';
+      '<option value="女"'+(g==='女'?' selected':'')+'>女</option></select></div>'+
+    '<div class="vf-item"><span>户主筛选</span>'+
+      '<label class="vf-check"><input type="checkbox" class="vf" data-vfk="onlyHouseholder"'+(only?' checked':'')+'> 仅户主</label></div>'+
+    '<div class="vf-item" style="grid-column:1/-1"><span>年龄段（岁）</span>'+
+      '<div class="vf-range"><input class="vf" data-vfk="ageMin" type="number" min="0" placeholder="最小年龄" value="'+esc(mn)+'">'+
+      '<span>—</span><input class="vf" data-vfk="ageMax" type="number" min="0" placeholder="最大年龄" value="'+esc(mx)+'"></div></div>'+
+    '<div class="vf-actions"><button class="pwreset" id="vFilterReset">重置筛选</button>'+
+      '<button class="actbtn" id="vExpFiltered">导出筛选结果</button></div></div>';
 }
 function bindVillagerFilters(rootId,refresh){
   var root=document.getElementById(rootId);if(!root)return;
@@ -2511,7 +2539,7 @@ function renderMe(fromModule){
    '<button class="btn-edit" style="flex:1;padding:11px;border-radius:10px" id="btnReg2">注册账号</button>'+
    '<button class="btn-del" style="flex:1;padding:11px;border-radius:10px" id="btnForgot2">找回密码</button></div></div>'+
    '<div class="grp"><h4>'+ic('doc')+' 关于</h4>'+
-   '<div class="drow"><span class="k">版本</span><span class="v">手机版 v2.40</span></div>'+
+   '<div class="drow"><span class="k">版本</span><span class="v">手机版 v2.41</span></div>'+
    '<div class="drow"><span class="k">功能模块</span><span class="v">16 个</span></div></div></div>'+
    '<div class="note">智慧村务 · 为了方便在手机上使用而设计</div>';
   var bsv=document.getElementById('btnSaveVillage');
@@ -2626,7 +2654,7 @@ function labelGroup(k){
   if(/^(category|subCategory|amount|careAmount|status|guardian|bank|socialInsType|medicalInsType)$/.test(k))return '业务信息';
   if(/^(householdType|renovationMethod|applyYear|subsidyAmount|fundStatus)$/.test(k))return '危房改造信息';
   if(/^(disabilityType|disabilityLevel|disabilityDetail|certStatus|certNo|guardianName|guardianRelation)$/.test(k))return '残疾/监护信息';
-  if(/^(childrenCount|schoolingStatus|emergencyContact|emergencyPhone|disabledFlag|emptyNestFlag|subsidyType|subsidyObjectType|bankName|bankCard|crimeType|helpStatus|spouseName|spouseIdCard|spouseHouseNumber)$/.test(k))return '业务信息';
+  if(/^(childrenCount|schoolingStatus|emergencyContact|emergencyPhone|disabledFlag|emptyNestFlag|subsidyType|bankName|bankCard|crimeType|helpStatus|spouseName|spouseIdCard|spouseHouseNumber)$/.test(k))return '业务信息';
   return '其他信息';
 }
 function storeName(s){
@@ -3288,7 +3316,6 @@ var FIELD_ALIAS={
   childrenCount:['子女数量','子女数'],schoolingStatus:['就学情况','就读情况'],
   emergencyContact:['紧急联系人'],emergencyPhone:['紧急联系人电话','紧急联系电话'],
   disabledFlag:['是否失能'],emptyNestFlag:['是否空巢'],
-  subsidyObjectType:['补贴对象类型','对象类型'],
   spouseName:['配偶姓名'],spouseIdCard:['配偶身份证号','配偶身份证号码'],spouseHouseNumber:['配偶户籍地址'],
   crimeType:['犯罪类型'],helpStatus:['安置帮教现状','帮教现状']
 };
