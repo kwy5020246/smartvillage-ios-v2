@@ -448,14 +448,27 @@ var STORE_KEYS=['villagers','death','civil','incomeCalc','benefit','partyMember'
  'socialLedger','pensionSubsidy','medicalLedger','migrant','returnLedger','poverty','monitor','dangerHouse','publicWelfare',
  'safetyDispute','safetyHazard','org','disability','todo','photoAlbums','financeDetails','financeReports','benefitSubsidy',
  'leftWomen','leftChildren','leftElderly','disabilitySubsidy','unmarriedYouth','blendedFamily','communityCorrection','users'];
+/* 账号表是全局共享数据：任何“清空/重置业务数据”都不能删除它。
+   每次读取都从全局键重新载入，避免内存里的 D.users 被旧快照覆盖后误判“密码错误/账号不存在”。 */
+function ensureAccounts(){
+  var a=DB.get('users',null),changed=false;
+  if(!Array.isArray(a)){a=[];changed=true}
+  if(!a.length){
+    a=[{user:'admin',pass:'admin',question:'您村庄的名称是？',answer:'admin'}];changed=true;
+  }
+  if(changed)DB.set('users',a);
+  D.users=a;
+  return a;
+}
 function initData(forceDemo){
   if(!forceDemo&&DB.get('_cleared',0)){
-    STORE_KEYS.forEach(function(k){D[k]=DB.get(k,[]);if(D[k]==null)D[k]=[]});
+    STORE_KEYS.forEach(function(k){if(k==='users')return;D[k]=DB.get(k,[]);if(D[k]==null)D[k]=[]});
+    ensureAccounts();
     syncVirtualStores();return;
   }
   DB.del('_cleared');
-  if(!D.users||!D.users.length){D.users=[{user:'admin',pass:'admin',question:'您村庄的名称是？',answer:'admin'}];save('users')}
-  STORE_KEYS.forEach(function(k){ D[k]=DB.get(k,null); });
+  ensureAccounts();
+  STORE_KEYS.forEach(function(k){ if(k==='users')return; D[k]=DB.get(k,null); });
   if(!D.villagers||!D.villagers.length){ D.villagers=genVillagers(); }
   if(!D.todo||!D.todo.length){ D.todo=genTodo(); }
   if(!D.partyMember){ D.partyMember=genParty(); }
@@ -2498,7 +2511,7 @@ function renderMe(fromModule){
    '<button class="btn-edit" style="flex:1;padding:11px;border-radius:10px" id="btnReg2">注册账号</button>'+
    '<button class="btn-del" style="flex:1;padding:11px;border-radius:10px" id="btnForgot2">找回密码</button></div></div>'+
    '<div class="grp"><h4>'+ic('doc')+' 关于</h4>'+
-   '<div class="drow"><span class="k">版本</span><span class="v">手机版 v2.39</span></div>'+
+   '<div class="drow"><span class="k">版本</span><span class="v">手机版 v2.40</span></div>'+
    '<div class="drow"><span class="k">功能模块</span><span class="v">16 个</span></div></div></div>'+
    '<div class="note">智慧村务 · 为了方便在手机上使用而设计</div>';
   var bsv=document.getElementById('btnSaveVillage');
@@ -2516,8 +2529,8 @@ function renderMe(fromModule){
       var a=findAccount(u)||findAccount('admin');
       if(!a||String(a.pass)!==String(pass)){toast('密码错误，未重置任何数据');return}
       try{pushBackup('重置前自动备份')}catch(e){}
-      DB.del('_cleared');STORE_KEYS.forEach(function(k){if(k!=='users')DB.del(k)});D.users=null;
-      initData(true);toast('已恢复演示数据');switchTab('home');
+      DB.del('_cleared');STORE_KEYS.forEach(function(k){if(k!=='users')DB.del(k)});
+      initData(true);ensureAccounts();toast('已恢复演示数据');switchTab('home');
     });
   };
   document.getElementById('btnLogout').onclick=function(){
@@ -3089,68 +3102,124 @@ function openWholeHousehold(){
 }
 function openHouseholdQuery(){openWholeHousehold()}
 
-/* ===== 一键查询 ===== */
+/* ===== 一键查询：全模块关联检索 ===== */
+var GQ_RESULT=[];
+var GQ_LABEL={id:'编号',name:'姓名',farmerName:'姓名',idCard:'身份证号',phone:'联系电话',tel:'联系电话',
+ mobile:'联系电话',emergencyPhone:'紧急联系人电话',groupName:'村组',householdCode:'户号',houseNumber:'户籍地址',
+ address:'户籍地址',job:'职务',duty:'职务',subsidyType:'补贴类型',subsidyAmount:'补贴金额',subsidyYear:'补贴年度',
+ gender:'性别',age:'年龄',birthDate:'出生日期',nation:'民族',date:'日期',title:'标题',remark:'备注',
+ relationToHouseholder:'与户主关系',familyPopulation:'家庭人口',year:'年度',members:'家庭人口'};
+function gqTokens(s){return String(s||'').trim().toLowerCase().split(/\s+/).filter(Boolean)}
+function gqFieldValue(v,k){
+  var x=v&&v[k];
+  if(x==null)return '';
+  if(/^(prodItems|workItems)$/.test(k)){
+    try{
+      var arr=JSON.parse(x);
+      return arr.map(function(r){return [r.cat,r.name,r.unit].filter(Boolean).join(' ')}).join(' ');
+    }catch(e){return ''}
+  }
+  if(typeof x==='object'){try{return JSON.stringify(x)}catch(e){return ''}}
+  return String(x);
+}
+function gqHighlight(text,tokens){
+  var s=esc(text);
+  tokens.forEach(function(t){
+    if(!t)return;
+    try{
+      var re=new RegExp('('+t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')','gi');
+      s=s.replace(re,'<mark>$1</mark>');
+    }catch(e){}
+  });
+  return s;
+}
 function openGlobalQuery(){
-  document.getElementById('sheet').innerHTML='<h3>一键查询</h3>'+
-   '<div class="fld"><label>姓名 / 身份证号 / 户号</label><input id="gqKey" placeholder="请输入姓名、身份证号或户号（精确匹配）"></div>'+
+  document.getElementById('sheet').innerHTML='<h3>一键查询 · 全模块关联</h3>'+
+   '<div class="fld"><label>关键词（姓名 / 身份证 / 电话 / 职务 / 补贴 / 村组等）</label>'+
+   '<input id="gqKey" placeholder="输入关键词，多个词用空格分隔"></div>'+
+   '<div style="font-size:12px;color:var(--sub);margin:-6px 2px 10px">自动检索全部业务模块，任一关键词命中即列出；点击号码可拨打。</div>'+
    '<button class="btn-edit" style="width:100%;padding:12px;border-radius:10px" id="gqGo">一键查询</button>'+
    '<div id="gqOut"></div>';
   document.getElementById('mask').classList.add('show');
   document.getElementById('sheet').classList.add('show');
-  document.getElementById('gqGo').onclick=function(){
-    var key=document.getElementById('gqKey').value.trim();
-    if(!key){toast('请输入姓名、身份证号或户号');return}
-    var k=key.toLowerCase(),vv=D.villagers||[];
-    var masters=vv.filter(function(x){
-      return (x.name&&String(x.name).trim().toLowerCase()===k)||
-        (x.idCard&&String(x.idCard).trim().toLowerCase()===k)||
-        (x.householdCode&&String(x.householdCode).trim()===key);
-    });
-    var out=document.getElementById('gqOut');
-    if(!masters.length){out.innerHTML='<div class="empty">未找到与“'+esc(key)+'”完全匹配的人员或户号</div>';return}
-    var ids={},names={},codes={},byCode=false;
-    masters.forEach(function(x){
-      if(x.idCard)ids[String(x.idCard).trim().toLowerCase()]=1;
-      if(x.name)names[String(x.name).trim()]=1;
-      if(x.householdCode){codes[String(x.householdCode).trim()]=1;if(String(x.householdCode).trim()===key)byCode=true}
-    });
-    var members=vv.filter(function(x){
-      return (x.idCard&&ids[String(x.idCard).trim().toLowerCase()])||(x.name&&names[String(x.name).trim()])||
-        (byCode&&x.householdCode&&codes[String(x.householdCode).trim()]);
-    });
-    var rows=[];
-    rows.push(['户籍信息（'+members.length+'）',members.map(function(x){
-      return '<div class="hhitem"><span><b>'+esc(x.name||'—')+'</b>'+(x.relationToHouseholder?' · '+esc(x.relationToHouseholder):'')+
-        '<br><small style="color:var(--sub)">户号 '+esc(x.householdCode||'—')+' · '+esc(x.idCard||'—')+'</small></span>'+
-        '<span>'+(x.phone?telLink(x.phone):'')+'</span></div>';
-    }).join('')]);
-    var SKIP={villagers:1,todo:1,photoAlbums:1,safetyDispute:1,safetyHazard:1};
+  var doSearch=function(){
+    var raw=document.getElementById('gqKey').value.trim(),tokens=gqTokens(raw);
+    if(!tokens.length){toast('请输入关键词');return}
+    var results=[],total=0;
     STORE_KEYS.forEach(function(store){
-      if(SKIP[store])return;
-      var hit=(D[store]||[]).filter(function(r){
-        var rid=r.idCard?String(r.idCard).trim().toLowerCase():'';
-        var rn=r.name?String(r.name).trim():'';
-        var rf=r.farmerName?String(r.farmerName).trim():'';
-        var rc=r.householdCode?String(r.householdCode).trim():'';
-        return (rid&&ids[rid])||(rn&&names[rn])||(rf&&names[rf])||(byCode&&rc&&codes[rc]);
+      if(store==='users'||store==='photoAlbums')return;
+      var defs=FIELD_FOR[store]||FIELD_FOR[baseStore(store)]||[];
+      var hits=[];
+      (getStoreList(store)||[]).forEach(function(r){
+        if(!r||typeof r!=='object')return;
+        var seen={},fs=[];
+        Object.keys(r).forEach(function(k){if(seen[k])return;seen[k]=1;fs.push({k:k})});
+        defs.forEach(function(f){if(f&&f.k&&!seen[f.k]){seen[f.k]=1;fs.push({k:f.k,l:f.l})}});
+        fs.forEach(function(f){
+          if(!f.l){var d=defs.filter(function(x){return x&&x.k===f.k})[0];f.l=(d&&d.l)?d.l:(GQ_LABEL[f.k]||f.k)}
+        });
+        var text=fs.map(function(f){return gqFieldValue(r,f.k)}).join(' ').toLowerCase();
+        var matched=tokens.filter(function(t){return text.indexOf(t)>=0});
+        if(matched.length){hits.push({row:r,fields:fs,matched:matched});total++}
       });
-      if(hit.length)rows.push([storeName(store)+'（'+hit.length+'）',hit.map(function(r){
-        var nm=r.name||r.farmerName||r.title||'—';
-        return '<div class="hhitem"><span>'+esc(nm)+'</span><span>'+
-          (r.phone?telLink(r.phone):linkify(esc(subOf(store,r))))+'</span></div>';
-      }).join('')]);
+      if(hits.length)results.push({store:store,hits:hits});
     });
-    var body='<div class="sec-t"><h3>查询结果（'+rows.length+' 类）</h3></div>'+
-      '<p style="font-size:12px;color:var(--sub);margin:-4px 2px 8px">精确匹配姓名 / 身份证号 / 户号，仅显示关联内容。</p>';
-    if(rows.length){
-      body+='<div class="hhres">';
-      rows.forEach(function(x){body+='<div class="hhgrp">'+x[0]+'</div>'+x[1]});
-      body+='</div>';
-    }else{body+='<div class="empty">未找到关联记录</div>'}
-    body+='<button class="f-cancel" style="width:100%;padding:11px;border-radius:10px;margin-top:10px" id="gqClose">关闭</button>';
+    results.sort(function(a,b){return b.hits.length-a.hits.length});
+    GQ_RESULT=results;
+    var out=document.getElementById('gqOut');
+    var body='<div class="sec-t" style="margin-top:14px"><h3>查询结果（'+total+' 条 / '+results.length+' 类）</h3></div>'+
+      '<p style="font-size:12px;color:var(--sub);margin:-4px 2px 8px">关键词：'+esc(raw)+'</p>';
+    if(!total){
+      body+='<div class="empty">未找到与“'+esc(raw)+'”相关的记录，可尝试姓名、身份证号、电话、职务或补贴类型。</div>';
+    }else{
+      results.forEach(function(g){
+        body+='<div class="hhgrp">'+esc(storeName(g.store))+'（'+g.hits.length+'）</div>';
+        g.hits.forEach(function(h,i){
+          var r=h.row;
+          var first=h.fields.filter(function(f){return !/^(id|photo|avatar|photoData|prodItems|workItems|subsidyRows)$/.test(f.k)})
+            .map(function(f){return gqFieldValue(r,f.k)}).filter(function(x){return x&&x.length<40})[0];
+          body+='<div class="detail" style="margin-bottom:9px"><div class="grp"><h4>'+ic('search')+' '+gqHighlight(first||('记录 '+(i+1)),tokens)+'</h4>';
+          h.fields.forEach(function(f){
+            var val=gqFieldValue(r,f.k);
+            if(!val||/^(id|photo|avatar|photoData)$/.test(f.k))return;
+            if(/电话|手机|phone|tel|mobile/i.test(f.k+' '+f.l)){
+              body+='<div class="drow"><span class="k">'+esc(f.l)+'</span><span class="v">'+telLink(val)+'</span></div>';
+            }else{
+              body+='<div class="drow"><span class="k">'+esc(f.l)+'</span><span class="v">'+gqHighlight(val.length>150?val.slice(0,150)+'…':val,tokens)+'</span></div>';
+            }
+          });
+          body+='</div></div>';
+        });
+      });
+      body+='<button class="btn-edit" style="width:100%;padding:11px;border-radius:10px;margin-top:6px" id="gqExport">导出查询结果（CSV）</button>';
+    }
+    body+='<button class="f-cancel" style="width:100%;padding:11px;border-radius:10px;margin-top:8px" id="gqClose">关闭</button>';
     out.innerHTML=body;
+    var ex=document.getElementById('gqExport');
+    if(ex)ex.onclick=function(){exportQueryResults(raw)};
     document.getElementById('gqClose').onclick=closeSheet;
   };
+  document.getElementById('gqGo').onclick=doSearch;
+  document.getElementById('gqKey').onkeydown=function(e){if(e.key==='Enter')doSearch()};
+  setTimeout(function(){try{document.getElementById('gqKey').focus()}catch(e){}},50);
+}
+function exportQueryResults(raw){
+  if(!GQ_RESULT.length){toast('暂无查询结果');return}
+  var rows=[['模块','字段','值']],count=0;
+  GQ_RESULT.forEach(function(g){
+    g.hits.forEach(function(h){
+      count++;
+      h.fields.forEach(function(f){
+        var val=gqFieldValue(h.row,f.k);
+        if(val)rows.push([storeName(g.store),f.l||f.k,val]);
+      });
+    });
+  });
+  try{
+    var name='一键查询结果_'+String(raw||'全部').replace(/[\\/:*?"<>|]/g,'_')+'.csv';
+    downloadText(toCSV(rows),name,'text/csv;charset=utf-8');
+    toast('已导出 '+count+' 条记录');
+  }catch(e){toast('导出失败：'+e.message)}
 }
 
 /* ===== 表格模板：导出 / 导入自动回填 ===== */
@@ -3523,7 +3592,10 @@ document.getElementById('btnTopAct').onclick=function(){
 };
 /* ===== 账号注册与密码找回（密码问题 + 答案） ===== */
 var SEC_QUESTIONS=['您村庄的名称是？','您母亲的姓名是？','您的出生地是？','您就读小学的名称是？','您最喜欢的一本书是？'];
-function findAccount(u){return (D.users||[]).filter(function(x){return String(x.user).toLowerCase()===String(u||'').trim().toLowerCase()})[0]}
+function findAccount(u){
+  var list=ensureAccounts();
+  return list.filter(function(x){return String(x.user).toLowerCase()===String(u||'').trim().toLowerCase()})[0];
+}
 var REMEMBER_LOGIN_KEY='rememberLogin';
 function saveRememberLogin(u,p,on){
   try{if(on)DB.set(REMEMBER_LOGIN_KEY,{user:u,pass:p});else DB.del(REMEMBER_LOGIN_KEY)}catch(e){}
@@ -3540,19 +3612,18 @@ function fillLoginFromRemember(clearWhenEmpty){
 function restoreRememberLogin(){fillLoginFromRemember(false)}
 function doLogin(u,p){
   var a=findAccount(u);
-  if(a&&String(a.pass)===String(p)){
-    var remember=document.getElementById('lgRemember');
-    saveRememberLogin(u,p,!!(remember&&remember.checked));
-    if(String(a.user).toLowerCase()==='admin')migrateLegacyAdmin();
-    DB.setUser(a.user);
-    initData();
-    sessionStorage.setItem('prod::vapp_login','1');
-    sessionStorage.setItem('prod::vapp_user',a.user);
-    document.getElementById('login').classList.add('hide');
-    document.getElementById('app').classList.add('show');
-    switchTab('home');return true;
-  }
-  toast('账号或密码错误');return false;
+  if(!a){toast('账号不存在，请先注册或检查账号');return false}
+  if(String(a.pass)!==String(p)){toast('密码错误，请重新输入');return false}
+  var remember=document.getElementById('lgRemember');
+  saveRememberLogin(a.user,p,!!(remember&&remember.checked));
+  if(String(a.user).toLowerCase()==='admin')migrateLegacyAdmin();
+  DB.setUser(a.user);
+  initData();
+  sessionStorage.setItem('prod::vapp_login','1');
+  sessionStorage.setItem('prod::vapp_user',a.user);
+  document.getElementById('login').classList.add('hide');
+  document.getElementById('app').classList.add('show');
+  switchTab('home');return true;
 }
 function openAccountSheet(kind){
   var reg=kind==='reg',found=null;
@@ -3566,6 +3637,7 @@ function openAccountSheet(kind){
       '<div class="fld"><label>问题答案</label><input id="acAns" placeholder="用于找回密码"></div>';
   }else{
     h+='<div class="fld"><label>密码问题</label><div id="acQShow" style="padding:11px;background:#fafcfb;border:1.5px solid var(--line);border-radius:10px;color:var(--sub)">请先输入账号</div></div>'+
+      '<div class="fld"><label>已注册账号（点击选择）</label><div id="acAcctList" style="display:flex;flex-wrap:wrap;gap:7px"></div></div>'+
       '<div class="fld"><label>问题答案</label><input id="acAns" placeholder="请输入密保答案"></div>';
   }
   h+='<div class="fld"><label>'+(reg?'密码':'新密码')+'</label><input id="acP" type="password" placeholder="请输入密码"></div>'+
@@ -3585,6 +3657,19 @@ function openAccountSheet(kind){
       found=findAccount(document.getElementById('acUser').value);
       document.getElementById('acQShow').textContent=found?found.question:'账号不存在，请检查后重试';
     };
+    var acctBox=document.getElementById('acAcctList');
+    ensureAccounts().forEach(function(a){
+      var b=document.createElement('button');
+      b.type='button';b.className='actbtn';b.textContent=a.user;
+      b.style.cssText='flex:none;padding:6px 11px;font-size:12px';
+      b.onclick=function(){
+        document.getElementById('acUser').value=a.user;
+        loadQ();document.getElementById('acAns').focus();
+      };
+      acctBox.appendChild(b);
+    });
+    if(!ensureAccounts().length)acctBox.textContent='暂无已注册账号';
+    document.getElementById('acUser').oninput=loadQ;
     document.getElementById('acUser').onchange=loadQ;
     document.getElementById('acUser').onblur=loadQ;
   }
@@ -3600,15 +3685,22 @@ function openAccountSheet(kind){
       var q=sel.value==='__custom'?document.getElementById('acQc').value.trim():sel.value;
       if(!q){toast('请选择或填写密码问题');return}
       if(!a){toast('请填写问题答案');return}
-      D.users=D.users||[];D.users.push({user:u,pass:p,question:q,answer:a});save('users');
+      var all=ensureAccounts();
+      all.push({user:u,pass:p,question:q,answer:a});DB.set('users',all);
       closeSheet();document.getElementById('lgUser').value=u;document.getElementById('lgPass').value=p;
       doLogin(u,p);toast('注册成功，已自动登录');
     }else{
       if(!found){found=findAccount(u)}
       if(!found){toast('账号不存在');return}
       if(String(found.answer).trim().toLowerCase()!==a.toLowerCase()){toast('密码问题答案错误');return}
-      found.pass=p;save('users');closeSheet();
-      document.getElementById('lgUser').value=u;document.getElementById('lgPass').value='';
+      var all=ensureAccounts(),target=null;
+      all.forEach(function(x){if(String(x.user).toLowerCase()===String(found.user).toLowerCase())target=x});
+      if(!target){toast('账号不存在，请重新选择');return}
+      target.pass=p;DB.set('users',all);found=target;
+      var rem=DB.get(REMEMBER_LOGIN_KEY,null);
+      if(rem&&String(rem.user).toLowerCase()===String(found.user).toLowerCase())saveRememberLogin(found.user,p,true);
+      closeSheet();
+      document.getElementById('lgUser').value=found.user;document.getElementById('lgPass').value='';
       toast('密码已重置，请用新密码登录');
     }
   };
