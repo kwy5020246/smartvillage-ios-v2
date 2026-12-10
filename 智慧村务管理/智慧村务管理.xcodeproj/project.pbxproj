@@ -31,7 +31,7 @@
 		AA000000000000000000001C /* AppIcon60x60@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "AppIcon60x60@2x.png"; sourceTree = "<group>"; };
 		AA000000000000000000001D /* AppIcon60x60@3x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "AppIcon60x60@3x.png"; sourceTree = "<group>"; };
 		AA000000000000000000001A /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = System/Library/Frameworks/AVFoundation.framework; sourceTree = SDKROOT; };
-		AA0000000000000000000019 /* 智慧村务管理.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = 智慧村务管理.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		AA0000000000000000000019 /* 智慧村务管理.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "智慧村务管理.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -97,8 +97,8 @@
 			);
 			dependencies = (
 			);
-			name = 智慧村务管理;
-			productName = 智慧村务管理;
+			name = "智慧村务管理";
+			productName = "智慧村务管理";
 			productReference = AA0000000000000000000019 /* 智慧村务管理.app */;
 			productType = "com.apple.product-type.application";
 		};
