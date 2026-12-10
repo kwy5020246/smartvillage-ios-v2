@@ -1357,6 +1357,32 @@ var GROUP_STAT_STORES={
   disability:'ren',incomeCalc:'members',unmarriedYouth:'ren'
 };
 var groupViewStore='',moduleGroup='';
+/* 死亡报表按年度统计：与按村组显示互斥，点击年份卡片可下钻查看该年度明细 */
+var deathYearView=false,moduleYear='';
+function deathYearOf(v){
+  var d=String((v&&v.deathDate)||'').trim();
+  var m=d.match(/^(\d{4})/);
+  return m?m[1]:'未填日期';
+}
+function drawDeathYearCards(kw){
+  var list=getStoreList(curStore)||[];
+  list=applyStoreFilters(curStore,list);
+  var years={};
+  list.forEach(function(v){var y=deathYearOf(v);(years[y]=years[y]||[]).push(v)});
+  var keys=Object.keys(years).filter(function(y){return !kw||y.indexOf(kw)>=0});
+  keys.sort(function(a,b){return a==='未填日期'?-1:(b==='未填日期'?1:b.localeCompare(a))});
+  var box=document.getElementById('mList');if(!box)return;
+  box.innerHTML=keys.map(function(y){
+    var g=years[y];
+    var male=g.filter(function(v){return String(v.gender||'')==='男'}).length;
+    var female=g.filter(function(v){return String(v.gender||'')==='女'}).length;
+    return '<div class="card" data-vy="'+esc(y)+'" style="margin-bottom:9px"><div class="h">'+
+      '<div class="av" style="background:#dc262622;color:#dc2626">'+ic('chart')+'</div><div class="nm"><b>'+esc(y)+'</b>'+
+      '<div class="meta">'+g.length+' 人 · 男 '+male+' 人 · 女 '+female+' 人</div></div>'+
+      '<span class="arrow">'+ic('arrow')+'</span></div></div>';
+  }).join('')||'<div class="empty">'+ic('empty')+'暂无死亡记录</div>';
+  box.querySelectorAll('[data-vy]').forEach(function(c){c.onclick=function(){moduleYear=c.dataset.vy;renderModule()}});
+}
 function groupStatText(arr,mode){
   if(mode==='hu'){
     var hus={};
@@ -1387,7 +1413,9 @@ function drawGroupCards(kw){
   box.querySelectorAll('[data-vg]').forEach(function(c){c.onclick=function(){moduleGroup=c.dataset.vg;renderModule()}});
 }
 function refreshModuleView(kw){
-  if(groupViewStore===curStore&&!moduleGroup)drawGroupCards(kw||'');else drawModuleList(kw||'');
+  if(curStore==='death'&&deathYearView&&!moduleYear)drawDeathYearCards(kw||'');
+  else if(groupViewStore===curStore&&!moduleGroup)drawGroupCards(kw||'');
+  else drawModuleList(kw||'');
 }
 function searchBar(id,ph,val){
   return '<div class="searchbar">'+ic('search')+'<input id="'+id+'" placeholder="'+ph+'" value="'+esc(val||'')+'">'+
@@ -1483,7 +1511,9 @@ function renderHome(){
   var now=new Date();
   var wk=['日','一','二','三','四','五','六'][now.getDay()];
   var hs=householdStats(D.villagers||[]);
-  var stats=[['户籍总户数',hs.households],['户籍总人口',hs.population]];
+  var stats=[['户籍总户数',hs.households],['户籍总人口',hs.population],
+    ['留守老人',(D.leftElderly||[]).length],['留守儿童',(D.leftChildren||[]).length],
+    ['留守妇女',(D.leftWomen||[]).length],['大龄未婚青年',(D.unmarriedYouth||[]).length]];
   var mods='';
   var allItems=[];
   GROUPS.forEach(function(g){g.items.forEach(function(it){allItems.push(it)})});
@@ -1831,6 +1861,7 @@ function renderModule(){
   if(curStore==='__pensionWarn'){renderPensionWarningPage();return}
   if(String(curStore).indexOf('__home_')===0){renderModuleHome(String(curStore).slice(7));return}
   if(groupViewStore&&groupViewStore!==curStore){groupViewStore='';moduleGroup=''}
+  if(deathYearView&&curStore!=='death'){deathYearView=false;moduleYear=''}
   showPage('p-module');
   var mod=null;GROUPS.forEach(function(g){g.items.forEach(function(it){if(it.id===curModule)mod=it})});
   var tabs=moduleTabs(curModule);
@@ -1845,11 +1876,21 @@ function renderModule(){
   if(curStore.indexOf('__org_')===0)html+=orgSummary(curStore);
   if(String(curStore).indexOf('__sub_')===0&&curSubsidyYear)html+='<div class="actbar"><span class="pill b">补贴年度 '+esc(curSubsidyYear)+'</span></div>';
   if(curStore==='socialLedger')html+='<div class="actbar"><button class="actbtn" id="btnPensionWarn">'+ic('chart')+' 不能正常在60岁前缴费满15年预警</button></div>';
-  if(GROUP_STAT_STORES[curStore]){
+  if(GROUP_STAT_STORES[curStore]||curStore==='death'){
     var inGrp=(groupViewStore===curStore);
-    html+='<div class="actbar"><button class="actbtn" id="btnGroupView">'+ic(inGrp?'back':'users')+' '+
-      (inGrp?(moduleGroup?'返回村组列表':'返回列表'):'按村组显示')+'</button>'+
-      (inGrp&&moduleGroup?'<span class="pill b">'+esc(moduleGroup)+'</span>':'')+'</div>';
+    var inYear=(curStore==='death'&&deathYearView);
+    html+='<div class="actbar" style="display:flex;gap:8px">';
+    if(GROUP_STAT_STORES[curStore]){
+      html+='<button class="actbtn" id="btnGroupView" style="flex:1">'+ic(inGrp?'back':'users')+' '+
+        (inGrp?(moduleGroup?'返回村组列表':'返回列表'):'按村组显示')+'</button>'+
+        (inGrp&&moduleGroup?'<span class="pill b">'+esc(moduleGroup)+'</span>':'');
+    }
+    if(curStore==='death'){
+      html+='<button class="actbtn" id="btnDeathYear" style="flex:1">'+ic(inYear?'back':'chart')+' '+
+        (inYear?(moduleYear?'返回年度列表':'返回列表'):'按年度统计')+'</button>'+
+        (inYear&&moduleYear?'<span class="pill b">'+esc(moduleYear)+'</span>':'');
+    }
+    html+='</div>';
   }
   if(curStore==='villagers')html+='<div class="actbar"><button class="actbtn" id="btnModuleWholeHousehold">'+ic('users')+' 查看整户</button></div>';
   if(curStore==='publicWelfare')html+=publicWelfareFilterBar();
@@ -1872,9 +1913,17 @@ function renderModule(){
   var gb=document.getElementById('btnGroupView');
   if(gb)gb.onclick=function(){
     var inGrp=(groupViewStore===curStore);
-    if(!inGrp){groupViewStore=curStore;moduleGroup=''}
+    if(!inGrp){groupViewStore=curStore;moduleGroup='';deathYearView=false;moduleYear=''}
     else if(moduleGroup){moduleGroup=''}
     else{groupViewStore='';moduleGroup=''}
+    renderModule();
+  };
+  var dyb=document.getElementById('btnDeathYear');
+  if(dyb)dyb.onclick=function(){
+    var inYear=(curStore==='death'&&deathYearView);
+    if(!inYear){deathYearView=true;moduleYear='';groupViewStore='';moduleGroup=''}
+    else if(moduleYear){moduleYear=''}
+    else{deathYearView=false;moduleYear=''}
     renderModule();
   };
   var mwh=document.getElementById('btnModuleWholeHousehold');
@@ -1923,6 +1972,9 @@ function drawModuleList(kw){
   list=applyStoreFilters(curStore,list);
   if(groupViewStore===curStore&&moduleGroup){
     list=list.filter(function(v){return (String(v.groupName||'').trim()||'未分组')===moduleGroup});
+  }
+  if(curStore==='death'&&deathYearView&&moduleYear){
+    list=list.filter(function(v){return deathYearOf(v)===moduleYear});
   }
   if(kw)list=list.filter(function(v){return rowSearchText(v).indexOf(kw)>=0});
   var f=FIELD_FOR[curStore]||[];
@@ -2386,6 +2438,16 @@ function refreshFamilyPopulation(){
     groups[k].forEach(function(v){v.familyPopulation=n});
   });
 }
+/* 四类重点人群计数：按村组筛选时，兼顾 groupName 与户籍地址前缀 */
+function inVillageGroup(x,g){
+  if(!g)return true;
+  if(String(x.groupName||'').trim()===g)return true;
+  return String(x.houseNumber||'').trim().indexOf(g)===0;
+}
+function specialGroupCount(store){
+  var g=profileGroup;
+  return (D[store]||[]).filter(function(x){return inVillageGroup(x,g)}).length;
+}
 function profileStats(list){
   var g=profileGroup,inG=function(x){return !g||(x.groupName||'未分组')===g};
   var civil=(D.civil||[]).filter(inG);
@@ -2425,6 +2487,8 @@ function profileStats(list){
     tekunHu:countHU(tekun),tekunRen:tekun.length,
     marginHu:countHU(margin),marginRen:margin.length,
     canji:canji,party:party,
+    leftElderly:specialGroupCount('leftElderly'),leftChildren:specialGroupCount('leftChildren'),
+    leftWomen:specialGroupCount('leftWomen'),unmarriedYouth:specialGroupCount('unmarriedYouth'),
     riskHu:countHU(risk),riskRen:risk.length};
   Object.keys(cats).forEach(function(k){
     o[k+'Hu']=countHU(cats[k]);o[k+'Ren']=cats[k].length;
@@ -2453,7 +2517,9 @@ function renderVillageProfile(){
    ['脱贫不稳定户',st.unstableHu+' 户 '+st.unstableRen+' 人'],
    ['返贫致贫监测对象（合计）',st.monitorHu+' 户 '+st.monitorRen+' 人'],
    ['其中：风险未消除',st.riskHu+' 户 '+st.riskRen+' 人'],
-   ['残疾人',st.canji+' 人'],['党员',st.party+' 人']
+   ['残疾人',st.canji+' 人'],['党员',st.party+' 人'],
+   ['留守老人',st.leftElderly+' 人'],['留守儿童',st.leftChildren+' 人'],
+   ['留守妇女',st.leftWomen+' 人'],['大龄未婚青年',st.unmarriedYouth+' 人']
   ];
   var swift=profileGroup?'<div class="actbar"><button class="actbtn" id="pfAll">'+ic('back')+' 返回全村统计</button></div>':'';
   var groupList=gkeys.map(function(k){
@@ -2539,7 +2605,7 @@ function renderMe(fromModule){
    '<button class="btn-edit" style="flex:1;padding:11px;border-radius:10px" id="btnReg2">注册账号</button>'+
    '<button class="btn-del" style="flex:1;padding:11px;border-radius:10px" id="btnForgot2">找回密码</button></div></div>'+
    '<div class="grp"><h4>'+ic('doc')+' 关于</h4>'+
-   '<div class="drow"><span class="k">版本</span><span class="v">手机版 v2.41</span></div>'+
+   '<div class="drow"><span class="k">版本</span><span class="v">手机版 v2.42</span></div>'+
    '<div class="drow"><span class="k">功能模块</span><span class="v">16 个</span></div></div></div>'+
    '<div class="note">智慧村务 · 为了方便在手机上使用而设计</div>';
   var bsv=document.getElementById('btnSaveVillage');
