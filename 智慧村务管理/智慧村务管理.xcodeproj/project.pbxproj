@@ -15,6 +15,7 @@
 		AA0000000000000000000056 /* AppIcon.png in Resources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000001B /* AppIcon.png */; };
 		AA0000000000000000000057 /* AppIcon60x60@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000001C /* AppIcon60x60@2x.png */; };
 		AA0000000000000000000058 /* AppIcon60x60@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000001D /* AppIcon60x60@3x.png */; };
+		AA0000000000000000000059 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = AA000000000000000000001E /* LaunchScreen.storyboard */; };
 		AA0000000000000000000055 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = AA000000000000000000001A /* AVFoundation.framework */; };
 /* End PBXBuildFile section */
 
@@ -25,6 +26,7 @@
 		AA0000000000000000000013 /* ViewController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = ViewController.m; sourceTree = "<group>"; };
 		AA0000000000000000000014 /* ViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ViewController.h; sourceTree = "<group>"; };
 		AA0000000000000000000015 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		AA000000000000000000001E /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
 		AA0000000000000000000016 /* index.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = index.html; path = ../www/index.html; sourceTree = "<group>"; };
 		AA0000000000000000000018 /* WebKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WebKit.framework; path = System/Library/Frameworks/WebKit.framework; sourceTree = SDKROOT; };
 		AA000000000000000000001B /* AppIcon.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = AppIcon.png; sourceTree = "<group>"; };
@@ -56,6 +58,7 @@
 				AA0000000000000000000013 /* ViewController.m */,
 				AA0000000000000000000014 /* ViewController.h */,
 				AA0000000000000000000015 /* Info.plist */,
+				AA000000000000000000001E /* LaunchScreen.storyboard */,
 				AA0000000000000000000016 /* index.html */,
 				AA000000000000000000001B /* AppIcon.png */,
 				AA000000000000000000001C /* AppIcon60x60@2x.png */,
@@ -144,6 +147,7 @@
 				AA0000000000000000000056 /* AppIcon.png in Resources */,
 				AA0000000000000000000057 /* AppIcon60x60@2x.png in Resources */,
 				AA0000000000000000000058 /* AppIcon60x60@3x.png in Resources */,
+				AA0000000000000000000059 /* LaunchScreen.storyboard in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -212,14 +216,14 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 26;
+				CURRENT_PROJECT_VERSION = 27;
 				DEVELOPMENT_TEAM = "";
 				INFOPLIST_FILE = Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2.25;
+				MARKETING_VERSION = 2.26;
 				PRODUCT_BUNDLE_IDENTIFIER = com.smartvillage.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -231,14 +235,14 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 26;
+				CURRENT_PROJECT_VERSION = 27;
 				DEVELOPMENT_TEAM = "";
 				INFOPLIST_FILE = Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 2.25;
+				MARKETING_VERSION = 2.26;
 				PRODUCT_BUNDLE_IDENTIFIER = com.smartvillage.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
