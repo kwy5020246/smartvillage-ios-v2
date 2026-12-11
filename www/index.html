@@ -1457,7 +1457,7 @@ function genParty(){
       nation:'汉族',idCard:'522101'+(19660101+i)+'0011',phone:'139'+(10000000+i*211),
       birthday:(1966+i)+'-03-12',age:String(60-i),partyJoinDate:join,
       partyAge:partyAgeText(join),subBranchId:'村党支部',
-      education:i%4===0?'本科':'高中',isOutgoing:'否',outgoingPlace:'',remark:''});
+      education:i%4===0?'本科':'高中',isOutgoing:(i%3===0?'是':'否'),outgoingPlace:(i%3===0?'广东省深圳市':''),remark:''});
   });
 }
 function genCivil(){
@@ -1534,7 +1534,7 @@ function rebuildDemoStores(){
   fill('partyMember',Array.prototype.map.call([0,1,2,3,4,5,6,7,8,9,10,11],function(i){
     var v=partyVs[i%partyVs.length],join=(2008+i%15)+'-06-15';
     return applyPartyDerived(P(i+300,{nation:v.nation||'汉族',partyJoinDate:join,partyAge:partyAgeText(join),
-      subBranchId:'村党支部',education:i%4===0?'本科':'高中',isOutgoing:'否',outgoingPlace:'',remark:''},v));
+      subBranchId:'村党支部',education:i%4===0?'本科':'高中',isOutgoing:(i%3===0?'是':'否'),outgoingPlace:(i%3===0?'广东省深圳市':''),remark:''},v));
   }));
   fill('partyDevelop',Array.prototype.map.call([0,1,2,3,4,5],function(i){
     var v=youths[i%youths.length];
@@ -1640,10 +1640,20 @@ function rebuildDemoStores(){
       helpStatus:i%2?'已解除帮教':'在册帮教中',remark:''},v);
   }));
 
-  /* 残疾信息与双项补贴：同一批人、同类别同等级 */
+  /* 残疾信息与双项补贴：同一批人、同类别同等级；部分人员与低保A/B/C、特困为同一村民，保证联动统计有演示样本 */
   var disLevels=['一级','二级','三级','四级'],disTypes=['肢体','视力','听力','智力'];
+  function civilMembersOf(cat){
+    return (D.civil||[]).filter(function(x){return x.category===cat}).map(function(c){
+      var mid=normalizedId(c.memberIdCard||c.idCard);
+      return vs.filter(function(x){return normalizedId(x.idCard)===mid})[0]||null;
+    }).filter(Boolean);
+  }
+  var civA=civilMembersOf('低保A类'),civB=civilMembersOf('低保B类'),civC=civilMembersOf('低保C类'),civT=civilMembersOf('特困');
+  /* 一级↔低保A类、二级↔低保B类、三级↔低保C类、四级↔特困（末位留一名未享受救助的残疾人作对照） */
+  var disSrc=[civA[0]||at(3),civB[0]||at(44),civC[0]||at(85),civT[0]||at(126),
+    civA[1]||at(167),civB[1]||at(8),civC[1]||at(90),at(92)];
   var dis=Array.prototype.map.call([0,1,2,3,4,5,6,7],function(i){
-    var v=at(i*13+1);
+    var v=disSrc[i]||at(i*13+1);
     return P(i+2300,{disabilityType:disTypes[i%disTypes.length],disabilityLevel:disLevels[i%4],
       certStatus:'已持证',certNo:'53'+(20260001+i),disabilityDetail:'演示残疾信息',
       guardianName:at(i*13+3).name,guardianRelation:['配偶','子女','父母'][i%3],address:v.houseNumber||'',remark:''},v);
@@ -1815,7 +1825,7 @@ function partyAgeYears(s){var m=String(s||'').match(/(\d+)\s*年/);return m?pars
 var STORE_FILTER_DEFS={
   partyMember:[
     {k:'subBranchId',l:'支部名称',type:'field',all:'支部名称'},
-    {k:'isOutgoing',l:'是否外出',type:'field',all:'是否外出'},
+    {k:'isOutgoing',l:'是否外出',type:'static',all:'全部',center:1,opts:[{v:'是',l:'是'},{v:'否',l:'否'}]},
     {k:'partyAgeRange',l:'党龄',type:'static',center:1,opts:[{v:'lt5',l:'5年以下'},{v:'5to10',l:'5-10年'},{v:'10to20',l:'10-20年'},{v:'gte20',l:'20年以上'},{v:'gte30',l:'30年以上'},{v:'gte40',l:'40年以上'},{v:'gte50',l:'50年以上'}]},
     {k:'elderly',l:'老年党员',type:'static',center:1,opts:[{v:'yes',l:'是'},{v:'no',l:'否'}]}
   ],
@@ -1911,6 +1921,12 @@ function applyStoreFilters(store,list){
         var pv=String(v.province||'').trim(),ct=String(v.city||'').trim();
         if(!pv||!ct){var pc=parseProvinceCity(v.outgoingPlace);if(!pv)pv=pc.province;if(!ct)ct=pc.city}
         if((d.k==='province'?pv:ct)!==val)return false;
+      }else if(d.k==='isOutgoing'){
+        /* 是否外出：统一按“是/否”筛选，兼容历史值（外出/是/非空地址均视为外出） */
+        var og=String(v.isOutgoing==null?'':v.isOutgoing).trim();
+        var out=og==='是'||og==='外出'||(!og&&!!String(v.outgoingPlace||'').trim());
+        if(val==='是'&&!out)return false;
+        if(val==='否'&&out)return false;
       }else if(String(v[d.k]==null?'':v[d.k])!==val)return false;
     }
     return true;
@@ -2813,17 +2829,21 @@ function tekunStats(){
     full:statHuRen(pick(function(v){return /完全丧失/.test(v.subCategory||'')}),function(v){return v.idCard})
   };
 }
-/* 残疾人信息统计：各等级 + 是否享受低保（身份证比对低保） */
+/* 残疾人信息统计：各等级 + 享受低保（含A/B/C分类）+ 享受特困。
+   户/人一律用统一口径 statHuRen（户号+户主身份证号双键，成员按身份证反查户号定位户主），不走民政专用口径。 */
 function disabilityStats(){
-  var all=D.disability||[],low=dibaoIdSet(null),tekun=tekunIdSet();
-  var out={total:statHuRen(all),
-    low:statHuRen(all.filter(function(v){return low[normalizedId(v.idCard)]})),
-    tekun:statHuRen(all.filter(function(v){return tekun[normalizedId(v.idCard)]}))};
+  var all=D.disability||[];
+  var sets={low:dibaoIdSet(null),lowA:dibaoIdSet('低保A类'),lowB:dibaoIdSet('低保B类'),
+    lowC:dibaoIdSet('低保C类'),tekun:tekunIdSet()};
+  function matched(set,arr){return (arr||all).filter(function(v){return !!set[normalizedId(v.idCard)]})}
+  var out={total:statHuRen(all),low:statHuRen(matched(sets.low)),
+    lowA:statHuRen(matched(sets.lowA)),lowB:statHuRen(matched(sets.lowB)),
+    lowC:statHuRen(matched(sets.lowC)),tekun:statHuRen(matched(sets.tekun))};
   ['一级','二级','三级','四级'].forEach(function(lv){
     var arr=all.filter(function(v){return String(v.disabilityLevel||'').indexOf(lv)>=0});
-    out[lv]={total:statHuRen(arr),
-      low:statHuRen(arr.filter(function(v){return low[normalizedId(v.idCard)]})),
-      tekun:statHuRen(arr.filter(function(v){return tekun[normalizedId(v.idCard)]}))};
+    out[lv]={total:statHuRen(arr),low:statHuRen(matched(sets.low,arr)),
+      lowA:statHuRen(matched(sets.lowA,arr)),lowB:statHuRen(matched(sets.lowB,arr)),
+      lowC:statHuRen(matched(sets.lowC,arr)),tekun:statHuRen(matched(sets.tekun,arr))};
   });
   return out;
 }
@@ -2855,8 +2875,13 @@ function povertyLinkDibaoStats(store){
 function statRow(label,s){return '<div class="drow"><span class="k">'+label+'</span><span class="v">'+s.hu+' 户 '+s.ren+' 人</span></div>'}
 function statRow2(label,a,b){return '<div class="drow"><span class="k">'+label+'</span><span class="v">'+a.hu+' 户 '+a.ren+' 人 · 享受低保 '+b.hu+' 户 '+b.ren+' 人</span></div>'}
 function statDisabilityRow(lv,s){
+  var low=s.low||{hu:0,ren:0};
+  var a=s.lowA||{hu:0,ren:0},b=s.lowB||{hu:0,ren:0},c=s.lowC||{hu:0,ren:0};
   return '<div class="disrow"><span class="dl">'+lv+'残疾（'+s.total.hu+'户'+s.total.ren+'人）</span>'+
-    '<span class="dp">享受低保（'+s.low.hu+'户'+s.low.ren+'人）</span>'+
+    '<span class="dp">享受低保（'+low.hu+'户'+low.ren+'人）</span>'+
+    '<span class="dp">低保A类（'+a.hu+'户'+a.ren+'人）</span>'+
+    '<span class="dp">低保B类（'+b.hu+'户'+b.ren+'人）</span>'+
+    '<span class="dp">低保C类（'+c.hu+'户'+c.ren+'人）</span>'+
     '<span class="dp">享受特困（'+s.tekun.hu+'户'+s.tekun.ren+'人）</span>'+
     '<button type="button" class="actbtn dis-stat-exp" data-lv="'+lv+'">'+ic('export')+' 导出明细</button></div>';
 }
@@ -2875,7 +2900,9 @@ function civilSummary(store){
     rows=statRow('残疾人合计',d.total)+
       statDisabilityRow('一级',d['一级'])+statDisabilityRow('二级',d['二级'])+
       statDisabilityRow('三级',d['三级'])+statDisabilityRow('四级',d['四级'])+
-      statRow('享受低保合计',d.low)+statRow('享受特困合计',d.tekun);
+      statRow('享受低保合计',d.low)+
+      statRow('其中低保A类',d.lowA)+statRow('其中低保B类',d.lowB)+statRow('其中低保C类',d.lowC)+
+      statRow('享受特困合计',d.tekun);
   }else{
     var hus={};list.forEach(function(v){hus[statHouseholdKey(v.idCard,v)]=1});
     var label=store==='__civil_margin'?'低保边缘家庭':'民政帮扶';
@@ -2917,15 +2944,24 @@ function exportCivilStat(store,level){
     if(lv){
       rows.push([lv+'残疾',d[lv].total.hu,d[lv].total.ren]);
       rows.push([lv+'残疾·享受低保',d[lv].low.hu,d[lv].low.ren]);
+      rows.push([lv+'残疾·低保A类',d[lv].lowA.hu,d[lv].lowA.ren]);
+      rows.push([lv+'残疾·低保B类',d[lv].lowB.hu,d[lv].lowB.ren]);
+      rows.push([lv+'残疾·低保C类',d[lv].lowC.hu,d[lv].lowC.ren]);
       rows.push([lv+'残疾·享受特困',d[lv].tekun.hu,d[lv].tekun.ren]);
     }else{
       rows.push(['残疾人合计',d.total.hu,d.total.ren]);
       ['一级','二级','三级','四级'].forEach(function(k){
         rows.push([k+'残疾',d[k].total.hu,d[k].total.ren]);
         rows.push([k+'残疾·享受低保',d[k].low.hu,d[k].low.ren]);
+        rows.push([k+'残疾·低保A类',d[k].lowA.hu,d[k].lowA.ren]);
+        rows.push([k+'残疾·低保B类',d[k].lowB.hu,d[k].lowB.ren]);
+        rows.push([k+'残疾·低保C类',d[k].lowC.hu,d[k].lowC.ren]);
         rows.push([k+'残疾·享受特困',d[k].tekun.hu,d[k].tekun.ren]);
       });
       rows.push(['享受低保合计',d.low.hu,d.low.ren]);
+      rows.push(['其中低保A类',d.lowA.hu,d.lowA.ren]);
+      rows.push(['其中低保B类',d.lowB.hu,d.lowB.ren]);
+      rows.push(['其中低保C类',d.lowC.hu,d.lowC.ren]);
       rows.push(['享受特困合计',d.tekun.hu,d.tekun.ren]);
     }
   }else{toast('该模块暂无统计导出');return}
@@ -3910,7 +3946,7 @@ function renderMe(fromModule){
    '<button class="btn-edit" style="flex:1;padding:11px;border-radius:10px" id="btnReg2">注册账号</button>'+
    '<button class="btn-del" style="flex:1;padding:11px;border-radius:10px" id="btnForgot2">找回密码</button></div></div>'+
    '<div class="grp"><h4>'+ic('doc')+' 关于</h4>'+
-   '<div class="drow"><span class="k">版本</span><span class="v">手机版 v2.51</span></div>'+
+   '<div class="drow"><span class="k">版本</span><span class="v">手机版 v2.52</span></div>'+
    '<div class="drow"><span class="k">功能模块</span><span class="v">16 个</span></div></div></div>'+
    '<div class="note">智慧村务 · 为了方便在手机上使用而设计</div>';
   var bsv=document.getElementById('btnSaveVillage');
