@@ -168,10 +168,11 @@ a{color:inherit;text-decoration:none}
 .vtable .sumrow td{font-weight:700;background:#fbf6ea}
 .vtable .mini{padding:5px 8px;border-radius:7px;background:var(--primary-l);color:var(--primary);font-size:11px;font-weight:600}
 /* 村级财务：一页完整显示，不横向滑动，列宽按比例分配、内容自动换行 */
-.fintable{width:100%;border-collapse:collapse;font-size:11px;text-align:left;table-layout:fixed}
-.fintable th,.fintable td{padding:7px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;
-  word-break:break-word;overflow-wrap:break-word;line-height:1.45}
-.fintable th{background:var(--primary-l);color:var(--primary-d);font-weight:700;font-size:10.5px}
+.fintable{width:100%;border-collapse:collapse;font-size:14px;text-align:left;table-layout:fixed}
+.fintable th,.fintable td{padding:10px 5px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;
+  word-break:break-word;overflow-wrap:break-word;line-height:1.6}
+.fintable .wraptext{white-space:normal;line-height:1.7}
+.fintable th{background:var(--primary-l);color:var(--primary-d);font-weight:700;font-size:13px}
 .fintable tr:last-child td{border-bottom:0}
 .fintable .sumrow td{font-weight:700;background:#fbf6ea}
 .fintable .mini{padding:3px 6px;border-radius:6px;background:var(--primary-l);color:var(--primary);font-size:10px;font-weight:600}
@@ -462,9 +463,26 @@ var D={};
 var STORE_KEYS=['villagers','death','civil','incomeCalc','benefit','partyMember','partyDevelop',
  'socialLedger','pensionSubsidy','medicalLedger','migrant','returnLedger','poverty','monitor','dangerHouse','publicWelfare',
  'safetyDispute','safetyHazard','org','disability','todo','photoAlbums','financeDetails','financeReports','benefitSubsidy',
- 'leftWomen','leftChildren','leftElderly','disabilitySubsidy','unmarriedYouth','blendedFamily','communityCorrection','users'];
+ 'leftWomen','leftChildren','leftElderly','disabilitySubsidy','unmarriedYouth','blendedFamily','communityCorrection',
+ 'microCredit','rainPlan','users'];
 /* 账号表是全局共享数据：任何“清空/重置业务数据”都不能删除它。
    每次读取都从全局键重新载入，避免内存里的 D.users 被旧快照覆盖后误判“密码错误/账号不存在”。 */
+/* 注册新账号时：把当前账号的业务数据复制到新账号作为初始值，
+   避免“已登录录数据 → 注册新账号 → 新账号空白”被误认为数据丢失。
+   复制完成后两个账号仍各自独立，互不影响。 */
+function cloneAccountDataTo(dstUser){
+  try{
+    var srcP=DB.u?(DB.u+'__'):'';
+    var dstP=encodeURIComponent(String(dstUser))+'__';
+    if(srcP===dstP)return;
+    var keys=STORE_KEYS.filter(function(k){return k!=='users'})
+      .concat(['villageName','villageSet','realName','avatar','backups','_cleared']);
+    keys.forEach(function(k){
+      var v=localStorage.getItem(DB.p+srcP+k);
+      if(v!=null)localStorage.setItem(DB.p+dstP+k,v);
+    });
+  }catch(e){}
+}
 function ensureAccounts(){
   var a=DB.get('users',null),changed=false;
   if(!Array.isArray(a)){a=[];changed=true}
@@ -576,6 +594,14 @@ function initData(forceDemo){
     id:uid()+i,name:n,idCard:'52210119850612'+(4601+i),phone:'138'+(60000000+i*29),
     houseNumber:GROUPSN[i%6]+(i+11)+'号',crimeType:['交通肇事','故意伤害'][i],
     helpStatus:['在册帮教中','已解除帮教'][i],remark:''}})}
+  if(!D.microCredit||!D.microCredit.length){ D.microCredit=NAMES.slice(0,3).map(function(n,i){return {
+    id:uid()+i,year:DEFAULT_SUBSIDY_YEAR,name:n,idCard:'52210119700101'+(7001+i),groupName:GROUPSN[i],
+    loanAmount:String(30000+i*10000),amountTotal:String(30000+i*10000),remark:''}})}
+  if(!D.rainPlan||!D.rainPlan.length){ D.rainPlan=NAMES.slice(3,6).map(function(n,i){return {
+    id:uid()+i,year:DEFAULT_SUBSIDY_YEAR,name:n,idCard:'52210120050908'+(7101+i),
+    enrollDate:'2025-09-01',graduateDate:'2026-07-01',semester:i%2?'秋季':'春季',
+    education:['高中','大专','本科'][i],school:['县民族中学','职业技术学院','师范大学'][i],
+    major:['理科','护理','教育学'][i],subsidyAmount:String(1500+i*500),remark:''}})}
   (D.socialLedger||[]).forEach(function(v){if(v.payMarks)v.payYears=String(pensionPaidYears(v))});
   STORE_KEYS.forEach(function(k){ if(D[k]==null) D[k]=[]; });
   syncVirtualStores();
@@ -593,6 +619,13 @@ function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){retu
 function toast(msg){ var t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show');
   clearTimeout(t._t); t._t=setTimeout(function(){t.classList.remove('show')},2000); }
 
+function dialNumber(num){
+  var n=telHref(num);if(!n)return;
+  try{
+    if(window.NativeDial&&window.NativeDial.dial){window.NativeDial.dial(n);return}
+  }catch(e){}
+  window.location.href='tel:'+n;
+}
 function telHref(p){return String(p==null?'':p).trim().replace(/[^\d+]/g,'')}
 function telLink(p){var d=String(p==null?'':p).trim(),h=telHref(d);
   return d?'<a class="tel" href="tel:'+esc(h)+'" data-tel="'+esc(d)+'">'+esc(d)+'</a>':''}
@@ -606,7 +639,7 @@ document.addEventListener('click',function(e){
   var num=a.getAttribute('data-tel')||a.textContent||'';
   if(!telHref(num))return;
   confirmSheet('拨打电话','确定拨打 '+num+' 吗？',function(){
-    window.location.href='tel:'+telHref(num);
+    dialNumber(num);
   });
 });
 function ageFromId(id){
@@ -623,6 +656,50 @@ function genderFromId(id){
 function birthdayFromId(id){
   var v=String(id||'').trim();if(!/^\d{17}[\dXx]$/.test(v))return '';
   return v.slice(6,10)+'-'+v.slice(10,12)+'-'+v.slice(12,14);
+}
+/* ===== 外出务工：省市识别与统计 ===== */
+var PROVINCES=[['北京','北京市'],['天津','天津市'],['上海','上海市'],['重庆','重庆市'],
+ ['河北','河北省'],['山西','山西省'],['辽宁','辽宁省'],['吉林','吉林省'],['黑龙江','黑龙江省'],
+ ['江苏','江苏省'],['浙江','浙江省'],['安徽','安徽省'],['福建','福建省'],['江西','江西省'],
+ ['山东','山东省'],['河南','河南省'],['湖北','湖北省'],['湖南','湖南省'],['广东','广东省'],
+ ['海南','海南省'],['四川','四川省'],['贵州','贵州省'],['云南','云南省'],['陕西','陕西省'],
+ ['甘肃','甘肃省'],['青海','青海省'],['台湾','台湾省'],['内蒙古','内蒙古自治区'],
+ ['广西','广西壮族自治区'],['西藏','西藏自治区'],['宁夏','宁夏回族自治区'],['新疆','新疆维吾尔自治区'],
+ ['香港','香港特别行政区'],['澳门','澳门特别行政区']];
+var PROVINCE_CODE={'11':'北京','12':'天津','13':'河北','14':'山西','15':'内蒙古','21':'辽宁','22':'吉林','23':'黑龙江',
+ '31':'上海','32':'江苏','33':'浙江','34':'安徽','35':'福建','36':'江西','37':'山东','41':'河南','42':'湖北','43':'湖南',
+ '44':'广东','45':'广西','46':'海南','50':'重庆','51':'四川','52':'贵州','53':'云南','54':'西藏','61':'陕西','62':'甘肃',
+ '63':'青海','64':'宁夏','65':'新疆','71':'台湾','81':'香港','82':'澳门'};
+/* 本省 / 本级市：可在“我的-村情设置”中修改，默认贵州省 / 贵阳市 */
+function homeProvince(){return DB.get('homeProvince','贵州省')||'贵州省'}
+function homeCity(){return DB.get('homeCity','贵阳市')||'贵阳市'}
+function provinceFromId(id){
+  var v=String(id||'').trim(),code=v.slice(0,2);
+  var short=PROVINCE_CODE[code];if(!short)return '';
+  var row=PROVINCES.filter(function(p){return p[0]===short})[0];
+  return row?row[1]:short;
+}
+/* 从务工详细地址中提取省、市（各占一个单元格） */
+function parseProvinceCity(addr){
+  var s=String(addr||'').trim();var province='',city='';
+  PROVINCES.forEach(function(p){
+    if(province)return;
+    if(s.indexOf(p[1])>=0||s.indexOf(p[0])>=0)province=p[1];
+  });
+  /* 去掉省名后再识别市，避免把“广东省深圳”当成市名 */
+  var rest=s;
+  if(province){rest=rest.split(province).join('');var short=province.replace(/省|市|自治区|特别行政区|壮族|回族|维吾尔|自治/g,'');rest=rest.split(short).join('')}
+  var m=rest.match(/([\u4e00-\u9fa5]{2,8}?)(市|自治州|地区|盟)/);
+  if(m){city=m[1]+m[2]}
+  return {province:province,city:city};
+}
+/* 根据务工地址自动填入省市；地址为空时按身份证籍贯省推断 */
+function fillMigrantProvinceCity(o){
+  if(!o||!o.outgoingPlace)return o;
+  var pc=parseProvinceCity(o.outgoingPlace);
+  if(pc.province)o.province=pc.province;
+  if(pc.city)o.city=pc.city;
+  return o;
 }
 function ageFromBirth(b){
   var m=String(b||'').match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
@@ -795,6 +872,7 @@ var FIELD_MAP={
     {k:'birthday',l:'出生日期',t:'date'},{k:'age',l:'年龄',t:'number'},{k:'phone',l:'联系电话',t:'tel'}],
   migrant:[{k:'name',l:'姓名',t:'text',req:1},{k:'groupName',l:'村组',t:'text'},
     {k:'idCard',l:'身份证号',t:'idcard'},{k:'phone',l:'联系电话',t:'tel'},
+    {k:'province',l:'省',t:'text'},{k:'city',l:'市',t:'text'},
     {k:'outgoingPlace',l:'务工地址',t:'text'},{k:'remark',l:'备注',t:'textarea',full:1}],
   returnLedger:[{k:'name',l:'姓名',t:'text',req:1},{k:'groupName',l:'村组',t:'text'},{k:'idCard',l:'身份证号',t:'idcard'},{k:'phone',l:'联系电话',t:'tel'},
     {k:'returnDate',l:'返乡时间',t:'date'},{k:'reason',l:'返乡原因',t:'text'},{k:'remark',l:'备注',t:'textarea',full:1}],
@@ -814,9 +892,18 @@ var FIELD_MAP={
     {k:'remark',l:'备注',t:'textarea',full:1}],
   dangerHouse:[{k:'name',l:'姓名',t:'text',req:1},{k:'idCard',l:'身份证号',t:'idcard'},
     {k:'groupName',l:'村组',t:'text'},{k:'phone',l:'联系电话',t:'tel'},
-    {k:'householdType',l:'户类型',t:'text'},{k:'renovationMethod',l:'改造方式',t:'text'},
+    {k:'householdType',l:'户类型',t:'text'},{k:'familyPopulation',l:'家庭人口',t:'number'},
+    {k:'renovationMethod',l:'改造方式',t:'text'},
     {k:'applyYear',l:'申请年度',t:'text'},{k:'subsidyAmount',l:'补助金额',t:'number'},
     {k:'fundStatus',l:'资金拨付情况',t:'text'}],
+  microCredit:[{k:'year',l:'年度',t:'text'},{k:'name',l:'姓名',t:'text',req:1},{k:'idCard',l:'身份证号',t:'idcard'},
+    {k:'groupName',l:'村组',t:'text'},{k:'loanAmount',l:'贷款金额',t:'number'},{k:'amountTotal',l:'金额合计',t:'number'},
+    {k:'remark',l:'备注',t:'textarea',full:1}],
+  rainPlan:[{k:'year',l:'年度',t:'text'},{k:'name',l:'姓名',t:'text',req:1},{k:'idCard',l:'身份证号',t:'idcard'},
+    {k:'enrollDate',l:'入学时间',t:'date'},{k:'graduateDate',l:'毕业时间',t:'date'},
+    {k:'semester',l:'学期',t:'select',o:['春季','秋季']},{k:'education',l:'学历',t:'select',o:['小学','初中','高中','中专','大专','本科','研究生']},
+    {k:'school',l:'学校',t:'text'},{k:'major',l:'专业',t:'text'},{k:'subsidyAmount',l:'补贴金额',t:'number'},
+    {k:'remark',l:'备注',t:'textarea',full:1}],
   publicWelfare:[{k:'name',l:'姓名',t:'text',req:1},{k:'groupName',l:'村组',t:'text'},{k:'idCard',l:'身份证号',t:'idcard'},{k:'postType',l:'岗位类型',t:'select',o:['保洁员','护林员']},
     {k:'phone',l:'联系电话',t:'tel'},{k:'responsibleArea',l:'负责区域',t:'text'},{k:'salary',l:'岗位补贴（元/月）',t:'number'},
     {k:'remark',l:'备注',t:'textarea',full:1}],
@@ -919,10 +1006,11 @@ var MODULE_TABS={
   villagerInfo:[{l:'村民信息',s:'villagers'},{l:'死亡报表',s:'death'}],
   partyManagement:[{l:'正式党员',s:'partyMember'},{l:'党员发展登记',s:'partyDevelop'}],
   civilSupport:[{l:'收入核算',s:'incomeCalc'},{l:'低保',s:'__civil_low'},{l:'特困',s:'__civil_special'},{l:'低保边缘家庭',s:'__civil_margin'},{l:'残疾人信息',s:'disability'},
-    {l:'留守妇女',s:'leftWomen'},{l:'留守儿童',s:'leftChildren'},{l:'留守老人',s:'leftElderly'},{l:'残疾人双项补贴',s:'disabilitySubsidy'}],
+    {l:'留守妇女',s:'leftWomen'},{l:'留守儿童',s:'leftChildren'},{l:'留守老人',s:'leftElderly'},{l:'残疾人双项补贴',s:'disabilitySubsidy'},
+    {l:'临时救助',s:'__rescueHome'}],
   socialSecurity:[{l:'养老保险',s:'socialLedger'},{l:'养老保险补贴',s:'pensionSubsidy'},{l:'城乡医保',s:'medicalLedger'}],
   migrantWork:[{l:'外出务工',s:'migrant'},{l:'返乡回流台账',s:'returnLedger'}],
-  ruralRevitalization:[{l:'脱贫人口',s:'poverty'},{l:'监测对象',s:'monitor'},{l:'危房改造',s:'dangerHouse'}],
+  ruralRevitalization:[{l:'脱贫人口',s:'poverty'},{l:'监测对象',s:'monitor'},{l:'危房改造',s:'dangerHouse'},{l:'小额信贷',s:'microCredit'},{l:'雨露计划',s:'rainPlan'}],
   benefitAccount:[{l:'惠农账号',s:'benefit'}],
   humanSettlement:[{l:'公益岗管理',s:'publicWelfare'}],
   safetyProduction:[{l:'矛盾纠纷',s:'safetyDispute'},{l:'安全隐患',s:'safetyHazard'},
@@ -943,7 +1031,8 @@ var FIELD_FOR={
   benefitSubsidy:null,
   leftWomen:FIELD_MAP.leftWomen, leftChildren:FIELD_MAP.leftChildren, leftElderly:FIELD_MAP.leftElderly,
   disabilitySubsidy:FIELD_MAP.disabilitySubsidy, unmarriedYouth:FIELD_MAP.unmarriedYouth,
-  blendedFamily:FIELD_MAP.blendedFamily, communityCorrection:FIELD_MAP.communityCorrection
+  blendedFamily:FIELD_MAP.blendedFamily, communityCorrection:FIELD_MAP.communityCorrection,
+  microCredit:FIELD_MAP.microCredit, rainPlan:FIELD_MAP.rainPlan
 };
 /* 民政帮扶：低保 / 特困 / 低保边缘家庭 独立字段 */
 var CIVIL_COMMON=[
@@ -963,7 +1052,8 @@ FIELD_FOR.__civil_low=[
 FIELD_FOR.__civil_special=[
   {k:'name',l:'姓名',t:'text',req:1}
 ].concat(cPick(['groupName','idCard','phone','address'])).concat([
-  {k:'subCategory',l:'类别',t:'select',o:['具备自主生活能力','部分丧失生活能力','完全丧失生活能力']},
+  {k:'supportMode',l:'供养方式',t:'select',o:['集中供养','分散供养']},
+  {k:'subCategory',l:'生活自理能力',t:'select',o:['具备生活自理能力','部分丧失生活自理能力','完全丧失生活自理能力']},
   {k:'careAmount',l:'护理补贴金额',t:'number'}
 ]).concat(cPick(['amount','bankName','bankCard','remark']));
 FIELD_FOR.__civil_margin=[
@@ -1174,6 +1264,7 @@ var LIST_MAIN={villagers:'name',death:'name',civil:'name',incomeCalc:'name',bene
  partyMember:'name',partyDevelop:'name',socialLedger:'name',pensionSubsidy:'name',medicalLedger:'name',migrant:'name',
  returnLedger:'name',poverty:'name',monitor:'name',dangerHouse:'name',publicWelfare:'name',safetyDispute:'title',
  safetyHazard:'title',org:'name',disability:'name',todo:'title',photoAlbums:'name',financeDetails:'name',financeReports:'name',
+ microCredit:'name',rainPlan:'name',
  benefitSubsidy:'name',leftWomen:'name',leftChildren:'name',leftElderly:'name',disabilitySubsidy:'name',
  unmarriedYouth:'name',blendedFamily:'householder',communityCorrection:'name'};
 function pensionPaidYears(v){
@@ -1204,6 +1295,8 @@ var LIST_SUB={
  unmarriedYouth:function(v){return [v.groupName&&('村组 '+v.groupName),v.age&&(v.age+' 岁')].filter(Boolean).join(' · ')},
  blendedFamily:function(v){return [v.spouseName&&('配偶 '+v.spouseName),v.houseNumber].filter(Boolean).join(' · ')},
  communityCorrection:function(v){return [v.phone,v.crimeType,v.helpStatus].filter(Boolean).join(' · ')},
+ microCredit:function(v){return [v.year&&(v.year+' 年'),v.groupName,v.loanAmount&&('贷 ¥'+v.loanAmount),v.amountTotal&&('合计 ¥'+v.amountTotal)].filter(Boolean).join(' · ')},
+ rainPlan:function(v){return [v.year&&(v.year+' 年'),v.school,v.semester,v.subsidyAmount&&('¥'+v.subsidyAmount)].filter(Boolean).join(' · ')},
  default:function(v){return [v.groupName,v.phone,v.date].filter(Boolean).join(' · ')}
 };
 function subOf(store,v){
@@ -1281,10 +1374,10 @@ function fieldOptions(store,k){
 function partyAgeYears(s){var m=String(s||'').match(/(\d+)\s*年/);return m?parseInt(m[1],10):0}
 var STORE_FILTER_DEFS={
   partyMember:[
-    {k:'subBranchId',l:'支部名称',type:'field'},
-    {k:'isOutgoing',l:'是否外出',type:'field'},
-    {k:'partyAgeRange',l:'党龄',type:'static',opts:[{v:'lt5',l:'5年以下'},{v:'5to10',l:'5-10年'},{v:'10to20',l:'10-20年'},{v:'gte20',l:'20年以上'},{v:'gte30',l:'30年以上'},{v:'gte40',l:'40年以上'},{v:'gte50',l:'50年以上'}]},
-    {k:'elderly',l:'老年党员',type:'static',opts:[{v:'yes',l:'是'},{v:'no',l:'否'}]}
+    {k:'subBranchId',l:'支部名称',type:'field',all:'支部名称'},
+    {k:'isOutgoing',l:'是否外出',type:'field',all:'是否外出'},
+    {k:'partyAgeRange',l:'党龄',type:'static',center:1,opts:[{v:'lt5',l:'5年以下'},{v:'5to10',l:'5-10年'},{v:'10to20',l:'10-20年'},{v:'gte20',l:'20年以上'},{v:'gte30',l:'30年以上'},{v:'gte40',l:'40年以上'},{v:'gte50',l:'50年以上'}]},
+    {k:'elderly',l:'老年党员',type:'static',center:1,opts:[{v:'yes',l:'是'},{v:'no',l:'否'}]}
   ],
   socialLedger:[{k:'groupName',l:'村组',type:'group'}],
   pensionSubsidy:[{k:'groupName',l:'村组',type:'group'}],
@@ -1299,20 +1392,27 @@ var STORE_FILTER_DEFS={
   __civil_margin:[{k:'groupName',l:'村组',type:'group'}],
   disability:[{k:'groupName',l:'村组',type:'group'}],
   incomeCalc:[{k:'groupName',l:'村组',type:'group'}],
-  unmarriedYouth:[{k:'groupName',l:'村组',type:'group'}]
+  unmarriedYouth:[{k:'groupName',l:'村组',type:'group'}],
+  microCredit:[{k:'year',l:'年度',type:'year'}],
+  rainPlan:[{k:'year',l:'年度',type:'year'}]
 };
+/* 年度型模块：可选的年度列表 */
+function moduleYearOptions(){var a=[];for(var y=2025;y<=2040;y++)a.push(String(y));return a}
 function storeFilterBar(store){
   var defs=STORE_FILTER_DEFS[store]||[];
   if(!defs.length)return '';
   return '<div class="filterbar">'+defs.map(function(d){
     var opts,labels,all;
     if(d.type==='group'){
-      opts=fieldOptions(store,'groupName');if(!opts.length)opts=groupNames();labels=opts;all='全部村组';
+      opts=fieldOptions(store,'groupName');if(!opts.length)opts=groupNames();labels=opts;all=d.all||'全部村组';
     }else if(d.type==='static'){
-      opts=d.opts.map(function(o){return o.v});labels=d.opts.map(function(o){return o.l});all='全部';
-    }else{opts=fieldOptions(store,d.k);labels=opts;all='全部'+d.l}
+      opts=d.opts.map(function(o){return o.v});labels=d.opts.map(function(o){return o.l});all=d.all||'全部';
+    }else if(d.type==='year'){
+      opts=moduleYearOptions();labels=opts;all=d.all||'全部年度';
+    }else{opts=fieldOptions(store,d.k);labels=opts;all=d.all||('全部'+d.l)}
     var cur=filterVal(store,d.k);
-    return '<label>'+esc(d.l)+'<select class="sf" data-fk="'+esc(d.k)+'">'+
+    var cStyle=d.center?' style="text-align:center;text-align-last:center"':'';
+    return '<label>'+esc(d.l)+'<select class="sf" data-fk="'+esc(d.k)+'"'+cStyle+'>'+
       '<option value="">'+esc(all)+'</option>'+
       opts.map(function(o,i){return '<option value="'+esc(o)+'"'+(cur===o?' selected':'')+'>'+esc(labels[i]||o)+'</option>'}).join('')+
     '</select></label>';
@@ -1426,10 +1526,10 @@ function publicWelfareFilterBar(){
   var posts=['保洁员','护林员'];
   var groups=groupNames();
   return '<div class="filterbar">'+
-    '<label>岗位类型<select id="pwPost"><option value="">全部岗位</option>'+
+    '<label>岗位<select id="pwPost"><option value="">岗位</option>'+
       posts.map(function(p){return '<option value="'+esc(p)+'"'+(pwFilterPost===p?' selected':'')+'>'+esc(p)+'</option>'}).join('')+
     '</select></label>'+
-    '<label>村组<select id="pwGroup"><option value="">全部村组</option>'+
+    '<label>村组<select id="pwGroup"><option value="">村组</option>'+
       groups.map(function(g){return '<option value="'+esc(g)+'"'+(pwFilterGroup===g?' selected':'')+'>'+esc(g)+'</option>'}).join('')+
     '</select></label>'+
     '<button class="pwreset" id="pwReset">重置</button></div>';
@@ -1450,7 +1550,7 @@ function goBack(){
   if(ap&&ap.id==='p-module'){
     var cs=String(curStore||'');
     if(cs==='__pensionWarn'&&pensionWarnGroup){pensionWarnGroup='';renderPensionWarningPage();return}
-    if(cs.indexOf('__sub_')===0){curStore='__subsidyYears';renderModule();return}
+    if(cs.indexOf('__sub_')===0){curStore=(subsidyTypeFromStore(cs)==='临时救助')?'__rescueHome':'__subsidyYears';renderModule();return}
     if(cs==='__subsidyYears'){curStore='__subsidyYearSelect';renderModule();return}
     if(cs==='__subsidyYearSelect'||cs==='__subsidyQuery'||cs==='benefit'){curStore='__benefitHome';renderModule();return}
     if(cs.indexOf('__org_')===0){curStore='__orgHome';renderModule();return}
@@ -1472,6 +1572,7 @@ function setTop(title,sub,opt){
   else{act.style.display='flex';act.innerHTML=ic(opt&&opt.actIcon||'plus')}
 }
 function switchTab(tab){
+  curTopActOverride=null;
   curTab=tab;curModule=null;curStore=null;
   document.querySelectorAll('#tabbar button').forEach(function(b){b.classList.toggle('on',b.dataset.tab===tab)});
   document.getElementById('fab').style.display='none';
@@ -1653,6 +1754,7 @@ function drawVillagerList(group,kw){
     if(kw){var s=(v.name||'')+(v.phone||'')+(v.groupName||'')+(v.idCard||'');if(s.indexOf(kw)<0)return false}
     return true;
   });
+  arr=sortHouseholdMembers(arr);
   document.getElementById('vList').innerHTML=arr.length?arr.map(function(v){
     var g=(v.gender==='女')?'#ec4899':'#2563eb';
     var tags=[];
@@ -1749,6 +1851,24 @@ function renderSubsidyYearSelect(){
   };
 }
 
+/* ===== 民政帮扶：临时救助（先选年度再录入） ===== */
+function renderRescueYearSelect(){
+  showPage('p-module');
+  setTop('临时救助 · 选择年度','先选年度再录入',{back:true,act:false});
+  document.getElementById('fab').style.display='none';
+  var sel=curSubsidyYear||DEFAULT_SUBSIDY_YEAR;
+  document.getElementById('p-module').innerHTML=
+    '<div class="detail"><div class="grp"><h4>'+ic('heart')+' 临时救助 · 选择补贴年度</h4>'+
+    '<div class="fld"><label>补贴年度</label><select id="rescueYearSel">'+
+    subsidyYearOptions().map(function(y){return '<option value="'+y+'"'+(y===sel?' selected':'')+'>'+y+' 年</option>'}).join('')+
+    '</select></div><button class="btn-edit" style="width:100%;padding:12px;border-radius:10px" id="rescueYearGo">进入该年度录入</button></div></div>'+
+    '<div class="note">选择年度后进入该年度临时救助台账，各年度数据互不影响</div>';
+  document.getElementById('rescueYearGo').onclick=function(){
+    curSubsidyYear=document.getElementById('rescueYearSel').value;
+    curStore=subsidyStoreKey('临时救助');renderModule();
+  };
+}
+
 /* ===== 惠农补贴：年度九宫格与一键查询 ===== */
 /* ===== 惠农补贴：年度九宫格与一键查询 ===== */
 function subsidyYearOptions(){
@@ -1760,7 +1880,7 @@ function renderSubsidyYears(){
   setTop(yr+' 年补贴','各类补贴独立归档',{back:true,act:false});
   document.getElementById('fab').style.display='none';
   var colors=['#f59e0b','#0ea5e9','#e5484d','#22c55e','#8b5cf6','#14b8a6','#ec4899'];
-  var tiles=BENEFIT_SUBSIDY_TYPES.map(function(t,i){
+  var tiles=BENEFIT_SUBSIDY_TYPES.filter(function(t){return t!=='临时救助'}).map(function(t,i){
     var n=(D.benefitSubsidy||[]).filter(function(v){
       return (v.subsidyType||'')===t&&String(v.subsidyYear||DEFAULT_SUBSIDY_YEAR)===String(yr);
     }).length;
@@ -1854,6 +1974,7 @@ function renderModule(){
   if(curStore==='__orgHome'){renderOrgHome();return}
   if(curStore==='__benefitHome'){renderBenefitHome();return}
   if(curStore==='__subsidyYearSelect'){renderSubsidyYearSelect();return}
+  if(curStore==='__rescueHome'){renderRescueYearSelect();return}
   if(curStore==='__subsidyYears'){renderSubsidyYears();return}
   if(curStore==='__subsidyQuery'){renderSubsidyQuery();return}
   if(curStore==='__pensionWarn'){renderPensionWarningPage();return}
@@ -1872,6 +1993,8 @@ function renderModule(){
   }
   if(curStore.indexOf('__civil_')===0)html+=civilSummary(curStore);
   if(curStore.indexOf('__org_')===0)html+=orgSummary(curStore);
+  if(curStore==='migrant')html+=migrantSummary();
+  if(curStore==='poverty'||curStore==='monitor')html+=povertyLinkSummary(curStore);
   if(String(curStore).indexOf('__sub_')===0&&curSubsidyYear)html+='<div class="actbar"><span class="pill b">补贴年度 '+esc(curSubsidyYear)+'</span></div>';
   if(curStore==='socialLedger')html+='<div class="actbar"><button class="actbtn" id="btnPensionWarn">'+ic('chart')+' 不能正常在60岁前缴费满15年预警</button></div>';
   if(GROUP_STAT_STORES[curStore]||curStore==='death'){
@@ -1908,6 +2031,13 @@ function renderModule(){
   if(document.getElementById('mDataExp'))document.getElementById('mDataExp').onclick=function(){exportStoreData(curStore)};
   if(document.getElementById('mPaste'))document.getElementById('mPaste').onclick=function(){clearCurrentStore(curStore)};
   if(document.getElementById('btnPensionWarn'))document.getElementById('btnPensionWarn').onclick=checkPensionWarning;
+  if(document.getElementById('btnCivilStatExp'))document.getElementById('btnCivilStatExp').onclick=function(){exportCivilStat(curStore)};
+  if(document.getElementById('btnPovertyLinkExp'))document.getElementById('btnPovertyLinkExp').onclick=function(){exportPovertyLink(curStore)};
+  if(document.getElementById('btnLocHomeProv')||document.getElementById('btnLocHomeCity')){
+    document.getElementById('btnLocHomeProv').onclick=function(){editHomeRegion('province')};
+    document.getElementById('btnLocHomeCity').onclick=function(){editHomeRegion('city')};
+    document.getElementById('btnMigrantExp').onclick=exportMigrantStats;
+  }
   var gb=document.getElementById('btnGroupView');
   if(gb)gb.onclick=function(){
     var inGrp=(groupViewStore===curStore);
@@ -1975,6 +2105,9 @@ function drawModuleList(kw){
     list=list.filter(function(v){return deathYearOf(v)===moduleYear});
   }
   if(kw)list=list.filter(function(v){return rowSearchText(v).indexOf(kw)>=0});
+  /* 家庭成员排序：户主优先、配偶/妻子、子女及其他，每户人员排一起 */
+  var hasRel=(FIELD_FOR[curStore]||[]).some(function(fd){return fd.k==='relationToHouseholder'});
+  if(hasRel)list=sortHouseholdMembers(list);
   var f=FIELD_FOR[curStore]||[];
   var main=LIST_MAIN[curStore]||(f[0]&&f[0].k)||'name';
   document.getElementById('mList').innerHTML=list.length?list.map(function(v){
@@ -2013,14 +2146,157 @@ function fabAdd(){
   if(!storeWritable(curStore)){toast('该页面为统计/筛选视图');return}
   openForm(curStore,null);
 }
+/* ===== 民政/乡村振兴 联动统计引擎（身份证比对低保与村民信息，统计户/人） ===== */
+function normalizedId(x){return String(x==null?'':x).trim().toUpperCase()}
+/* 享受低保（按类别）的身份证集合：memberIdCard 优先，其次 idCard */
+function dibaoIdSet(cat){
+  var set={};
+  (D.civil||[]).forEach(function(v){
+    var c=String(v.category||'');
+    if(cat&&c!==cat)return;
+    if(!cat&&!/^低保[ABC]类$/.test(c))return;
+    var ids=[v.memberIdCard,v.idCard];
+    ids.forEach(function(id){id=normalizedId(id);if(/^\d{17}[\dX]$/.test(id))set[id]=1});
+  });
+  return set;
+}
+/* 身份证 → 户号（联动村民信息） */
+function idToHouseholdKey(id){
+  id=normalizedId(id);
+  var v=(D.villagers||[]).filter(function(x){return normalizedId(x.idCard)===id})[0];
+  return v?familyKeyOf(v):('i:'+(id||Math.random()));
+}
+/* 按记录数组统计几户几人（取每条记录的身份证字段） */
+function statHuRen(records,idGetter){
+  var hs={},ids={};
+  (records||[]).forEach(function(r){
+    var id=normalizedId(idGetter? idGetter(r):(r&&(r.idCard||r.memberIdCard)));
+    if(id)ids[id]=1;
+    hs[idToHouseholdKey(id)]=1;
+  });
+  return {hu:Object.keys(hs).length,ren:Object.keys(ids).length,ids:ids};
+}
+/* 低保各类别统计 */
+function dibaoStats(){
+  var out={};['低保A类','低保B类','低保C类'].forEach(function(cat){
+    var arr=(D.civil||[]).filter(function(v){return String(v.category||'')===cat});
+    var s=statHuRen(arr,function(v){return v.memberIdCard||v.idCard});
+    out[cat]=s;
+  });
+  return out;
+}
+/* 特困供养统计：集中/分散 + 自理能力 */
+function tekunStats(){
+  var arr=(D.civil||[]).filter(function(v){return civilCatOf(v)==='特困'});
+  var pick=function(pred){return arr.filter(pred)};
+  return {
+    total:statHuRen(arr,function(v){return v.idCard}),
+    jizhong:statHuRen(pick(function(v){return String(v.supportMode||'')==='集中供养'}),function(v){return v.idCard}),
+    fensan:statHuRen(pick(function(v){return String(v.supportMode||'')==='分散供养'}),function(v){return v.idCard}),
+    selfCare:statHuRen(pick(function(v){return /具备生活自理|具备自主生活/.test(v.subCategory||'')}),function(v){return v.idCard}),
+    partial:statHuRen(pick(function(v){return /部分丧失/.test(v.subCategory||'')}),function(v){return v.idCard}),
+    full:statHuRen(pick(function(v){return /完全丧失/.test(v.subCategory||'')}),function(v){return v.idCard})
+  };
+}
+/* 残疾人信息统计：各等级 + 是否享受低保（身份证比对低保） */
+function disabilityStats(){
+  var all=D.disability||[],low=dibaoIdSet(null);
+  var out={total:statHuRen(all),low:statHuRen(all.filter(function(v){return low[normalizedId(v.idCard)]}))};
+  ['一级','二级','三级','四级'].forEach(function(lv){
+    var arr=all.filter(function(v){return String(v.disabilityLevel||'').indexOf(lv)>=0});
+    out[lv]={total:statHuRen(arr),low:statHuRen(arr.filter(function(v){return low[normalizedId(v.idCard)]}))};
+  });
+  return out;
+}
+/* 脱贫人口/监测对象 与低保联动：各类别享受低保情况 */
+function povertyLinkDibaoStats(store){
+  var arr=(D[baseStore(store)]||[]);
+  var lowAll=dibaoIdSet(null),out={};
+  ['低保A类','低保B类','低保C类'].forEach(function(cat){
+    var set=dibaoIdSet(cat);
+    var matched=arr.filter(function(v){return set[normalizedId(v.idCard)]});
+    out[cat]=statHuRen(matched);
+  });
+  out.any=statHuRen(arr.filter(function(v){return lowAll[normalizedId(v.idCard)]}));
+  return out;
+}
+function statRow(label,s){return '<div class="drow"><span class="k">'+label+'</span><span class="v">'+s.hu+' 户 '+s.ren+' 人</span></div>'}
 function civilSummary(store){
-  var list=getStoreList(store),hus={};
-  list.forEach(function(v){var k=v.householder||v.householdCode||v.name;if(k)hus[k]=1});
-  var label=store==='__civil_low'?'低保':(store==='__civil_special'?'特困':'低保边缘家庭');
-  return '<div class="detail" style="margin-bottom:11px"><div class="grp"><h4>'+ic('chart')+' '+label+'统计</h4>'+
-    '<div class="drow"><span class="k">合计</span><span class="v">'+Object.keys(hus).length+' 户 '+list.length+' 人</span></div>'+
-    (store==='__civil_low'?'<div class="drow"><span class="k">低保户主 / 家庭成员</span><span class="v">'+Object.keys(hus).length+' 户主 / '+list.length+' 人</span></div>':'')+
+  var list=getStoreList(store),rows='',expId='btnCivilStatExp';
+  if(store==='__civil_low'){
+    var st=dibaoStats();
+    rows=statRow('合计',statHuRen(list,function(v){return v.memberIdCard||v.idCard}))+
+      statRow('低保A类',st['低保A类'])+statRow('低保B类',st['低保B类'])+statRow('低保C类',st['低保C类']);
+  }else if(store==='__civil_special'){
+    var t=tekunStats();
+    rows=statRow('合计',t.total)+statRow('集中供养',t.jizhong)+statRow('分散供养',t.fensan)+
+      statRow('具备生活自理能力',t.selfCare)+statRow('部分丧失生活自理能力',t.partial)+statRow('完全丧失生活自理能力',t.full);
+  }else if(store==='disability'){
+    var d=disabilityStats();
+    rows=statRow('合计',d.total)+statRow('一级残疾',d['一级'].total)+statRow('二级残疾',d['二级'].total)+
+      statRow('三级残疾',d['三级'].total)+statRow('四级残疾',d['四级'].total)+
+      '<div class="drow"><span class="k">其中享受低保</span><span class="v">'+d.low.hu+' 户 '+d.low.ren+' 人</span></div>'+
+      statRow('一级残疾·享受低保',d['一级'].low)+statRow('二级残疾·享受低保',d['二级'].low)+
+      statRow('三级残疾·享受低保',d['三级'].low)+statRow('四级残疾·享受低保',d['四级'].low);
+  }else{
+    var hus={};list.forEach(function(v){var k=v.householder||v.householdCode||v.name;if(k)hus[k]=1});
+    var label=store==='__civil_margin'?'低保边缘家庭':'民政帮扶';
+    rows='<div class="drow"><span class="k">合计</span><span class="v">'+Object.keys(hus).length+' 户 '+list.length+' 人</span></div>';
+  }
+  var title=store==='__civil_low'?'低保':(store==='__civil_special'?'特困':(store==='disability'?'残疾人信息':'低保边缘家庭'));
+  return '<div class="detail" style="margin-bottom:11px"><div class="grp"><h4>'+ic('chart')+' '+title+'统计</h4>'+rows+
+    '<div style="margin-top:9px"><button class="actbtn" id="'+expId+'" style="width:100%">'+ic('export')+' 导出统计明细</button></div>'+
     '</div></div>';
+}
+/* 民政联动统计导出：低保/特困/残疾 */
+function exportCivilStat(store){
+  var rows=[],name='';
+  if(store==='__civil_low'){
+    name='低保分类统计';rows=[['类别','户号/户主','姓名','身份证号','村组']];
+    ['低保A类','低保B类','低保C类'].forEach(function(cat){
+      (D.civil||[]).filter(function(v){return String(v.category||'')===cat}).forEach(function(v){
+        rows.push([cat,v.householder||'',v.name||'',v.memberIdCard||v.idCard||'',v.groupName||'']);
+      });
+    });
+  }else if(store==='__civil_special'){
+    name='特困供养统计';rows=[['供养方式','生活自理能力','姓名','身份证号','村组']];
+    (D.civil||[]).filter(function(v){return civilCatOf(v)==='特困'}).forEach(function(v){
+      rows.push([v.supportMode||'',v.subCategory||'',v.name||'',v.idCard||'',v.groupName||'']);
+    });
+  }else if(store==='disability'){
+    name='残疾人信息统计';rows=[['残疾等级','残疾类别','姓名','身份证号','是否享受低保','村组']];
+    var low=dibaoIdSet(null);
+    (D.disability||[]).forEach(function(v){
+      rows.push([v.disabilityLevel||'',v.disabilityType||'',v.name||'',v.idCard||'',low[normalizedId(v.idCard)]?'是':'否',v.groupName||'']);
+    });
+  }else{toast('该模块暂无统计导出');return}
+  downloadText(toCSV(rows),name+'_'+todayStr()+'.csv','text/csv;charset=utf-8');
+  toast('已导出'+name+'明细');
+}
+/* 脱贫人口/监测对象 与低保联动比对统计卡片 */
+function povertyLinkSummary(store){
+  var st=povertyLinkDibaoStats(store);
+  var title=(store==='poverty'?'脱贫人口':'监测对象')+' · 低保联动比对';
+  return '<div class="detail" style="margin-bottom:11px"><div class="grp"><h4>'+ic('chart')+' '+title+'</h4>'+
+    statRow('享受低保合计',st.any)+statRow('享受低保A类',st['低保A类'])+
+    statRow('享受低保B类',st['低保B类'])+statRow('享受低保C类',st['低保C类'])+
+    '<div style="margin-top:9px"><button class="actbtn" id="btnPovertyLinkExp" style="width:100%">'+ic('export')+' 导出联动比对明细</button></div>'+
+    '</div></div>';
+}
+function exportPovertyLink(store){
+  var set=dibaoIdSet(null),arr=(D[baseStore(store)]||[]);
+  var rows=[['类别','姓名','身份证号','村组','低保类别','户号/户主']];
+  arr.forEach(function(v){
+    var id=normalizedId(v.idCard),cat='';
+    (D.civil||[]).forEach(function(c){
+      var ids=[c.memberIdCard,c.idCard].map(normalizedId);
+      if(ids.indexOf(id)>=0&&/^低保[ABC]类$/.test(c.category||''))cat=c.category;
+    });
+    if(cat)rows.push([store==='poverty'?'脱贫人口':'监测对象',v.name||'',v.idCard||'',v.groupName||'',cat,
+      (function(){var x=(D.villagers||[]).filter(function(a){return normalizedId(a.idCard)===id})[0];return x?(x.householdCode||x.name):''})()]);
+  });
+  downloadText(toCSV(rows),(store==='poverty'?'脱贫人口':'监测对象')+'低保联动_'+todayStr()+'.csv','text/csv;charset=utf-8');
+  toast('已导出联动比对明细');
 }
 function pensionWarnings(){
   var out=[];
@@ -2102,6 +2378,7 @@ function groupsOfWarn(){
 /* ===== 照片记录：自定义相册归集照片 ===== */
 var curAlbumId=null;
 function renderPhotoAlbums(){
+  curTopActOverride=null;
   showPage('p-module');
   setTop('照片记录','按会议/活动归集照片',{back:true,actIcon:'plus'});
   document.getElementById('fab').style.display='flex';
@@ -2125,10 +2402,27 @@ function renderPhotoAlbums(){
   draw('');
   document.getElementById('alSearch').oninput=function(){draw(this.value)};
 }
+/* 相册页右下角/右上角的添加菜单：现场拍照 / 从相册添加照片 */
+function showPhotoAddSheet(){
+  document.getElementById('sheet').innerHTML='<h3>添加照片</h3>'+
+    '<button class="btn-edit" style="width:100%;padding:12px;border-radius:10px;margin-bottom:9px" id="paTake">'+ic('camera')+' 现场拍照（带水印）</button>'+
+    '<button class="actbtn" style="width:100%;padding:12px;border-radius:10px" id="paPick">'+ic('plus')+' 从相册添加照片（可多选）</button>';
+  document.getElementById('mask').classList.add('show');
+  document.getElementById('sheet').classList.add('show');
+  document.getElementById('paTake').onclick=function(){
+    closeSheet();
+    if(window.NativeCamera&&typeof window.NativeCamera.takePhoto==='function'){
+      try{window.NativeCamera.takePhoto();toast('正在打开相机…');return}catch(e){}
+    }
+    var tf=document.getElementById('alTakeFile');if(tf)tf.click();else toast('当前环境不支持拍照');
+  };
+  document.getElementById('paPick').onclick=function(){closeSheet();var pf=document.getElementById('alPickFile');if(pf)pf.click()};
+}
 function openAlbum(id){
   var a=(D.photoAlbums||[]).find(function(x){return String(x.id)===String(id)});
   if(!a){toast('相册不存在');return}
   curAlbumId=id;
+  curTopActOverride=showPhotoAddSheet;
   var ps=a.photos||[];
   setTop(a.name||'相册','共 '+ps.length+' 张照片',{back:true,act:false});
   var html='<div class="actbar"><button class="actbtn" id="alTake">'+ic('camera')+' 现场拍照</button></div>'+
@@ -2144,6 +2438,9 @@ function openAlbum(id){
     '<input type="file" id="alPickFile" accept="image/*" multiple style="display:none">';
   showPage('p-module');
   document.getElementById('p-module').innerHTML=html;
+  document.getElementById('fab').style.display='flex';
+  document.getElementById('fab').innerHTML=ic('plus');
+  document.getElementById('fab').onclick=showPhotoAddSheet;
   document.getElementById('alTake').onclick=function(){
     if(window.NativeCamera&&typeof window.NativeCamera.takePhoto==='function'){
       try{window.NativeCamera.takePhoto();toast('正在打开相机…');return}catch(e){}
@@ -2175,16 +2472,50 @@ function openAlbum(id){
     document.getElementById('phClose').onclick=closeSheet;
   }});
 }
-function compressImage(file,cb){
+/* 给照片叠加水印：地点（定位）+ 日期 + 时间 */
+function watermarkText(){
+  var a=(D.photoAlbums||[]).find(function(x){return String(x.id)===String(curAlbumId)});
+  var loc=(a&&a.location)?String(a.location):'';
+  var d=new Date();
+  var date=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  var time=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+  return [loc?('地点：'+loc):'',date,time].filter(Boolean).join('  ');
+}
+function addWatermark(dataUrl,cb){
+  var img=new Image();
+  img.onload=function(){
+    try{
+      var w=img.width,h=img.height,cv=document.createElement('canvas');cv.width=w;cv.height=h;
+      var ctx=cv.getContext('2d');ctx.drawImage(img,0,0);
+      var txt=watermarkText();
+      if(txt){
+        var fs=Math.max(16,Math.round(w/40));
+        ctx.font='bold '+fs+'px sans-serif';
+        ctx.textAlign='right';ctx.textBaseline='bottom';
+        var pad=fs*0.6,tw=ctx.measureText(txt).width;
+        ctx.fillStyle='rgba(0,0,0,0.5)';
+        ctx.fillRect(w-tw-pad*3,h-fs-pad*2,tw+pad*2,fs+pad*1.6);
+        ctx.fillStyle='#fff';ctx.fillText(txt,w-pad*2,h-pad*1.4);
+      }
+      cb(cv.toDataURL('image/jpeg',0.7));
+    }catch(e){cb(dataUrl)}
+  };
+  img.onerror=function(){cb(dataUrl)};
+  img.src=dataUrl;
+}
+function compressImage(file,cb,maxPx){
   var r=new FileReader();
   r.onload=function(){
     var img=new Image();
     img.onload=function(){
-      var w=img.width,h=img.height,max=1080;
-      if(w>h&&w>max){h=Math.round(h*max/w);w=max}else if(h>w&&h>max){w=Math.round(w*max/h);h=max}
-      var cv=document.createElement('canvas');cv.width=w;cv.height=h;
-      cv.getContext('2d').drawImage(img,0,0,w,h);
-      cb(cv.toDataURL('image/jpeg',0.62));
+      try{
+        var w=img.width,h=img.height,max=maxPx||1080;
+        if(w>h&&w>max){h=Math.round(h*max/w);w=max}else if(h>w&&h>max){w=Math.round(w*max/h);h=max}
+        var cv=document.createElement('canvas');cv.width=w;cv.height=h;
+        cv.getContext('2d').drawImage(img,0,0,w,h);
+        var out=cv.toDataURL('image/jpeg',0.6);
+        cb(out&&out.length>30?out:String(r.result));
+      }catch(e){cb(String(r.result||''))}
     };
     img.onerror=function(){cb(null)};img.src=r.result;
   };
@@ -2212,12 +2543,14 @@ function addPhotosToAlbum(files){
 /* 原生相机回调：安卓/iOS 拍照后直接把压缩好的 JPEG dataURL 写回当前相册 */
 function onNativePhoto(dataUrl){
   if(!dataUrl||!/^data:image\//.test(dataUrl)){toast('拍照失败或未获取到照片');return}
-  var a=(D.photoAlbums||[]).find(function(x){return String(x.id)===String(curAlbumId)});
-  if(!a){toast('相册不存在');return}
-  a.photos=a.photos||[];
-  a.photos.push({id:uid()+Math.floor(Math.random()*100000),data:dataUrl,time:new Date().toLocaleString('zh-CN')});
-  try{save('photoAlbums')}catch(e){toast('手机存储空间不足，请减少照片数量');return}
-  toast('已拍照并添加到相册');openAlbum(curAlbumId);
+  addWatermark(dataUrl,function(wm){
+    var a=(D.photoAlbums||[]).find(function(x){return String(x.id)===String(curAlbumId)});
+    if(!a){toast('相册不存在');return}
+    a.photos=a.photos||[];
+    a.photos.push({id:uid()+Math.floor(Math.random()*100000),data:wm,time:new Date().toLocaleString('zh-CN'),watermarked:true});
+    try{save('photoAlbums')}catch(e){toast('手机存储空间不足，请减少照片数量');return}
+    toast('已拍照并添加（含水印）');openAlbum(curAlbumId);
+  });
 }
 function onNativePhotoError(msg){toast('拍照失败：'+(msg||'请重试'))}
 window.onNativePhoto=onNativePhoto;
@@ -2228,13 +2561,39 @@ var financeTab=0;
 function finMoney(v){return (Number(v)||0).toFixed(2)}
 function finCnDate(s){
   var m=String(s||'').match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-  return m?(m[1]+'年'+Number(m[2])+'月'+Number(m[3])+'日'):String(s||'');
+  if(m)return m[1]+'年'+Number(m[2])+'月'+Number(m[3])+'日';
+  var p=finParseDate(s);
+  if(p){var out=p.y?(p.y+'年'):'';out+=p.m?Number(p.m)+'月':'';out+=p.d?Number(p.d)+'日':'';return out}
+  return String(s||'');
 }
+/* 财务日期解析：支持 年月日 / 年月 / 月日，缺少年份自动补当前年；返回排序键 */
+function finParseDate(s){
+  var t=String(s||'').trim();
+  if(!t)return null;
+  t=t.replace(/[年月]/g,'-').replace(/日/g,'').replace(/\//g,'-').replace(/\./g,'-');
+  var m=t.match(/^(\d{4})-(\d{1,2})(?:-(\d{1,2}))?/);
+  if(m)return {y:m[1],m:m[2],d:m[3]||'',sort:(m[1]+'-'+String(m[2]).padStart(2,'0')+'-'+String(m[3]||'00').padStart(2,'0'))};
+  m=t.match(/^(\d{1,2})-(\d{1,2})$/); // 月-日
+  if(m){var y=String(new Date().getFullYear());return {y:y,m:m[1],d:m[2],sort:(y+'-'+String(m[1]).padStart(2,'0')+'-'+String(m[2]).padStart(2,'0'))};}
+  return null;
+}
+function finSortKey(s){var p=finParseDate(s);return p?p.sort:String(s||'')}
 function finUsed(d){return (d&&d.uses||[]).reduce(function(a,u){return a+(Number(u.amount)||0)},0)}
 function finBalance(d){return (Number(d&&d.total)||0)-finUsed(d)}
 function finUseText(d){
-  var arr=(d&&d.uses||[]).slice().sort(function(a,b){return String(a.date).localeCompare(String(b.date))});
+  var arr=(d&&d.uses||[]).slice().sort(function(a,b){return finSortKey(a.date).localeCompare(finSortKey(b.date))});
   return arr.map(function(u){return finCnDate(u.date)+'使用'+finMoney(u.amount)+'元'}).join('；')||'—';
+}
+/* 依据报账登记重建各明细的使用记录，保证编辑/删除后账目一致 */
+function rebuildFinanceUses(){
+  (D.financeDetails||[]).forEach(function(d){d.uses=[]});
+  (D.financeReports||[]).forEach(function(r){
+    var d=(D.financeDetails||[]).find(function(x){return String(x.name)===String(r.name)});
+    if(d)d.uses.push({id:r.id,date:r.date,amount:r.amount,purpose:r.purpose});
+  });
+  (D.financeDetails||[]).forEach(function(d){
+    d.uses.sort(function(a,b){return finSortKey(a.date).localeCompare(finSortKey(b.date))});
+  });
 }
 function renderFinance(){
   showPage('p-module');curStore='financeDetails';
@@ -2245,13 +2604,13 @@ function renderFinance(){
     '<button class="chip '+(financeTab===1?'on':'')+'" data-ft="1">报账登记</button></div>';
   var body='';
   if(financeTab===0){
-    var details=D.financeDetails||[],sumT=0,sumU=0,sumB=0;
+    var details=(D.financeDetails||[]).slice().sort(function(a,b){return finSortKey(a.date).localeCompare(finSortKey(b.date))}),sumT=0,sumU=0,sumB=0;
     var rows=details.map(function(d,i){
       var used=finUsed(d),bal=finBalance(d),t=Number(d.total)||0;
       sumT+=t;sumU+=used;sumB+=bal;
-      return '<tr><td>'+(i+1)+'</td><td>'+esc(d.name||'—')+'</td><td>'+esc(d.date||'—')+'</td>'+
+      return '<tr><td>'+(i+1)+'</td><td>'+esc(d.name||'—')+'</td><td>'+esc(finCnDate(d.date))+'</td>'+
         '<td>¥'+finMoney(t)+'</td><td class="wraptext">'+esc(finUseText(d))+'</td>'+
-        '<td>¥'+finMoney(bal)+'</td><td>¥'+finMoney(t)+'</td></tr>';
+        '<td>¥'+finMoney(bal)+'</td><td>¥'+finMoney(t)+'<br><button class="mini" data-fedit="'+d.id+'">编辑</button></td></tr>';
     }).join('');
     body='<div class="actbar"><button class="actbtn" id="finExpDetail">'+ic('export')+' 导出村级财务明细</button></div>'+
       '<div class="tablewrap" style="overflow-x:visible"><table class="fintable">'+
@@ -2260,20 +2619,20 @@ function renderFinance(){
       '<thead><tr><th>序号</th><th>款项名称</th><th>拨款时间</th>'+
       '<th>总金额</th><th>使用记录</th><th>结余金额</th><th>合计</th></tr></thead><tbody>'+
       (rows||'<tr><td colspan="7" style="text-align:left;color:var(--sub)">暂无财务明细，点击右下角 + 添加</td></tr>')+
-      '<tr class="sumrow"><td>合计</td><td></td><td></td><td>¥'+finMoney(sumT)+'</td>'+
+      '<tr class="sumrow"><td colspan="3">合计</td><td>¥'+finMoney(sumT)+'</td>'+
       '<td>已使用 ¥'+finMoney(sumU)+'</td><td>¥'+finMoney(sumB)+'</td><td>¥'+finMoney(sumT)+'</td></tr>'+
       '</tbody></table></div>';
   }else{
     var reports=(D.financeReports||[]).slice().sort(function(a,b){
-      var da=String(a.date||''),db=String(b.date||'');
-      if(da!==db)return db.localeCompare(da);
+      var da=finSortKey(a.date),db=finSortKey(b.date);
+      if(da!==db)return da.localeCompare(db); // 时间靠前的排前面
       return String(a.name||'').localeCompare(String(b.name||''));
     }),sum=0;
     var rows2=reports.map(function(r,i){
       var amt=Number(r.amount)||0;sum+=amt;
-      return '<tr><td>'+(i+1)+'</td><td>'+esc(r.name||'—')+'</td><td>'+esc(r.date||'—')+'</td>'+
+      return '<tr><td>'+(i+1)+'</td><td>'+esc(r.name||'—')+'</td><td>'+esc(finCnDate(r.date))+'</td>'+
         '<td>¥'+finMoney(amt)+'</td><td class="wraptext">'+esc(r.purpose||'—')+'</td>'+
-        '<td>¥'+finMoney(amt)+'</td><td><button class="mini" data-fid="'+r.id+'">导出当日</button></td></tr>';
+        '<td>¥'+finMoney(amt)+'</td><td><button class="mini" data-fedit="'+r.id+'">编辑</button><br><button class="mini" data-fid="'+r.id+'">导出当日</button></td></tr>';
     }).join('');
     body='<div class="actbar"><span class="pill b">报账登记按报账时间实时联动财务明细的使用记录</span></div>'+
       '<div class="tablewrap" style="overflow-x:visible"><table class="fintable">'+
@@ -2282,7 +2641,7 @@ function renderFinance(){
       '<thead><tr><th>序号</th><th>款项名称</th><th>报账时间</th>'+
       '<th>使用金额</th><th>款项用途</th><th>合计</th><th>操作</th></tr></thead><tbody>'+
       (rows2||'<tr><td colspan="7" style="text-align:left;color:var(--sub)">暂无报账登记，点击右下角 + 添加</td></tr>')+
-      '<tr class="sumrow"><td>合计</td><td></td><td></td><td>¥'+finMoney(sum)+'</td><td></td><td>¥'+finMoney(sum)+'</td><td></td></tr>'+
+      '<tr class="sumrow"><td colspan="3">合计</td><td>¥'+finMoney(sum)+'</td><td></td><td>¥'+finMoney(sum)+'</td><td></td></tr>'+
       '</tbody></table></div>';
   }
   document.getElementById('p-module').innerHTML=head+body;
@@ -2291,45 +2650,67 @@ function renderFinance(){
   }});
   if(document.getElementById('finExpDetail'))document.getElementById('finExpDetail').onclick=exportFinanceDetails;
   document.querySelectorAll('#p-module [data-fid]').forEach(function(b){b.onclick=function(){exportFinanceReport(b.dataset.fid)}});
+  document.querySelectorAll('#p-module [data-fedit]').forEach(function(b){b.onclick=function(){
+    openFinanceSheet(financeTab?'report':'detail',b.dataset.fedit);
+  }});
 }
-function openFinanceSheet(type){
+function openFinanceSheet(type,id){
   if(type==='report'&&!(D.financeDetails||[]).length){toast('请先添加村级财务明细');return}
   var isDetail=type==='detail';
+  var editing=id?((isDetail?D.financeDetails:D.financeReports)||[]).find(function(x){return String(x.id)===String(id)}):null;
   var nameField=isDetail?
-    '<div class="fld"><label>款项名称</label><input id="finName" placeholder="如：村级办公经费"></div>':
+    '<div class="fld"><label>款项名称</label><input id="finName" value="'+esc(editing&&editing.name||'')+'" placeholder="如：村级办公经费"></div>':
     '<div class="fld"><label>款项名称</label><select id="finName"><option value="">请选择款项</option>'+
-      (D.financeDetails||[]).map(function(d){return '<option value="'+esc(d.name)+'">'+esc(d.name)+'（结余 ¥'+finMoney(finBalance(d))+'）</option>'}).join('')+
+      (D.financeDetails||[]).map(function(d){return '<option value="'+esc(d.name)+'"'+(editing&&String(editing.name)===String(d.name)?' selected':'')+'>'+esc(d.name)+'（结余 ¥'+finMoney(finBalance(d))+'）</option>'}).join('')+
     '</select></div>';
-  document.getElementById('sheet').innerHTML='<h3>'+(isDetail?'添加村级财务明细':'添加报账登记')+'</h3>'+nameField+
-    '<div class="fld"><label>'+(isDetail?'拨款时间':'报账时间')+'</label><input type="date" id="finDate" value="'+todayStr()+'"></div>'+
-    '<div class="fld"><label>手动输入时间（选填，优先于上方选择）</label><input type="text" id="finDateText" placeholder="如：2026年12月10日"></div>'+
-    '<div class="fld"><label>'+(isDetail?'总金额':'使用金额')+'（元）</label><input type="number" id="finAmount" step="0.01" min="0" placeholder="0.00"></div>'+
-    (isDetail?'':'<div class="fld"><label>款项用途</label><input id="finPurpose" placeholder="如：办公用品采购"></div>')+
-    '<button class="btn-edit" style="width:100%;padding:12px;border-radius:10px" id="finSave">保存</button>';
+  var initDate=editing?String(editing.date||''):todayStr();
+  document.getElementById('sheet').innerHTML='<h3>'+(editing?'编辑':'添加')+(isDetail?'村级财务明细':'报账登记')+'</h3>'+nameField+
+    '<div class="fld"><label>'+(isDetail?'拨款时间':'报账时间')+'（可只填 年月 / 月日）</label><input type="text" id="finDateText" value="'+esc(initDate)+'" placeholder="如：2026年12月10日 或 12月10日 或 2026年12月"></div>'+
+    '<div class="fld"><label>'+(isDetail?'总金额':'使用金额')+'（元）</label><input type="number" id="finAmount" step="0.01" min="0" value="'+(editing?(isDetail?esc(editing.total||''):esc(editing.amount||'')):'')+'" placeholder="0.00"></div>'+
+    (isDetail?'':'<div class="fld"><label>款项用途</label><input id="finPurpose" value="'+esc(editing&&editing.purpose||'')+'" placeholder="如：办公用品采购"></div>')+
+    '<button class="btn-edit" style="width:100%;padding:12px;border-radius:10px" id="finSave">'+(editing?'保存修改':'保存')+'</button>';
   document.getElementById('mask').classList.add('show');
   document.getElementById('sheet').classList.add('show');
   document.getElementById('finSave').onclick=function(){
     var name=document.getElementById('finName').value.trim();
-    var dateEl=document.getElementById('finDateText');
-    var date=(dateEl&&dateEl.value.trim())||document.getElementById('finDate').value;
+    var date=document.getElementById('finDateText').value.trim();
     var amount=Number(document.getElementById('finAmount').value);
     if(!name){toast('请输入或选择款项名称');return}
-    if(!date){toast('请选择日期');return}
+    if(!date||!finParseDate(date)){toast('请填写有效日期（支持年月日/年月/月日）');return}
     if(!(amount>0)){toast('金额必须大于 0');return}
     if(isDetail){
       D.financeDetails=D.financeDetails||[];
-      D.financeDetails.unshift({id:uid(),name:name,date:date,total:amount,uses:[]});
-      save('financeDetails');toast('财务明细已添加');
+      if(editing){
+        editing.name=name;editing.date=date;editing.total=amount;
+        toast('财务明细已更新');
+      }else{
+        D.financeDetails.unshift({id:uid(),name:name,date:date,total:amount,uses:[]});
+        toast('财务明细已添加');
+      }
+      save('financeDetails');
     }else{
-      var d=(D.financeDetails||[]).find(function(x){return String(x.name)===String(name)});
-      if(!d){toast('未找到对应财务明细');return}
-      var bal=finBalance(d);
-      if(amount>bal+0.001){toast('使用金额超过该款项结余（剩余 ¥'+finMoney(bal)+'）');return}
-      d.uses=d.uses||[];d.uses.push({date:date,amount:amount});
-      d.uses.sort(function(a,b){return String(a.date).localeCompare(String(b.date))});
-      D.financeReports=D.financeReports||[];
-      D.financeReports.unshift({id:uid(),name:name,date:date,amount:amount,purpose:document.getElementById('finPurpose').value.trim()});
-      save('financeDetails');save('financeReports');toast('报账已登记，使用记录已更新');
+      if(editing){
+        /* 编辑报账：从原款项扣回旧金额，再按新款项/金额重算 */
+        var oldD=(D.financeDetails||[]).find(function(x){return String(x.name)===String(editing.name)});
+        var target=(D.financeDetails||[]).find(function(x){return String(x.name)===String(name)});
+        if(!target){toast('未找到对应财务明细');return}
+        var balOld=finBalance(target)+(editing.name===name&&oldD===target?(Number(editing.amount)||0):0);
+        if(amount>balOld+0.001){toast('使用金额超过该款项结余（剩余 ¥'+finMoney(balOld)+'）');return}
+        editing.name=name;editing.date=date;editing.amount=amount;
+        editing.purpose=document.getElementById('finPurpose').value.trim();
+        rebuildFinanceUses();
+        save('financeDetails');save('financeReports');toast('报账已更新');
+      }else{
+        var d=(D.financeDetails||[]).find(function(x){return String(x.name)===String(name)});
+        if(!d){toast('未找到对应财务明细');return}
+        var bal=finBalance(d);
+        if(amount>bal+0.001){toast('使用金额超过该款项结余（剩余 ¥'+finMoney(bal)+'）');return}
+        d.uses=d.uses||[];d.uses.push({id:uid(),date:date,amount:amount});
+        d.uses.sort(function(a,b){return finSortKey(a.date).localeCompare(finSortKey(b.date))});
+        D.financeReports=D.financeReports||[];
+        D.financeReports.unshift({id:uid(),name:name,date:date,amount:amount,purpose:document.getElementById('finPurpose').value.trim()});
+        save('financeDetails');save('financeReports');toast('报账已登记，使用记录已更新');
+      }
     }
     closeSheet();renderFinance();
   };
@@ -2392,8 +2773,10 @@ function bindHomeAvatar(){
     var f=this.files&&this.files[0];if(!f)return;
     compressImage(f,function(d){
       if(!d){toast('照片处理失败，请重试');return}
-      DB.set('avatar',d);toast('头像已更新');renderHome();
-    });
+      try{DB.set('avatar',d)}catch(e){toast('存储空间不足，头像未保存');return}
+      if(DB.get('avatar','')!==d){toast('头像保存失败，请重试');return}
+      toast('头像已更新');renderHome();
+    },720);
     this.value='';
   };
 }
@@ -2416,6 +2799,117 @@ function householdStats(list){
     if(living.length){households++;population+=living.length}
   });
   return {population:population,households:households};
+}
+/* 家庭成员关系优先级：户主 > 配偶/妻子/丈夫 > 子女 > 父母 > 其他 */
+function relationPriority(rel){
+  var r=String(rel||'').trim();
+  if(r==='户主')return 0;
+  if(/^(配偶|妻子|爱人|丈夫|夫|妻)$/.test(r))return 1;
+  if(/子女|儿子|女儿|子$|女$/.test(r))return 2;
+  if(/父|母|爷爷|奶奶|祖父|祖母/.test(r))return 3;
+  if(/兄弟|姐妹|哥|姐|弟|妹/.test(r))return 4;
+  return 5;
+}
+/* 户主变更后，在同户成员中按关系亲疏重新指定新户主 */
+function reassignHouseholder(deadVillagers,list){
+  var changed=false;
+  (deadVillagers||[]).forEach(function(dv){
+    var key=familyKeyOf(dv),rel=String(dv.relationToHouseholder||'').trim();
+    if(rel!=='户主')return;
+    var members=(list||[]).filter(function(v){return familyKeyOf(v)===key&&String(v.id)!==String(dv.id)});
+    if(!members.length)return;
+    members.sort(function(a,b){return relationPriority(a.relationToHouseholder)-relationPriority(b.relationToHouseholder)});
+    var heir=members[0];
+    heir.relationToHouseholder='户主';
+    if(heir.householder)delete heir.householder;
+    changed=true;
+  });
+  return changed;
+}
+/* 按户号聚合 + 户主优先 + 配偶/妻子 > 子女 > 其他 排序，每户人员排一起 */
+function sortHouseholdMembers(list){
+  var groups={},order=[];
+  (list||[]).forEach(function(v){
+    var k=familyKeyOf(v);
+    if(!groups[k]){groups[k]=[];order.push(k)}
+    groups[k].push(v);
+  });
+  var out=[];
+  order.forEach(function(k){
+    groups[k].sort(function(a,b){return relationPriority(a.relationToHouseholder)-relationPriority(b.relationToHouseholder)});
+    out=out.concat(groups[k]);
+  });
+  return out;
+}
+/* 外出务工统计：身份证号联动村民信息取户号，按省市分类统计户数/人数 */
+function migrantHouseholdKeyOf(v){
+  var vid=String((v&&v.idCard)||'').trim().toUpperCase();
+  var villager=(D.villagers||[]).filter(function(x){return String(x.idCard||'').trim().toUpperCase()===vid})[0];
+  if(villager)return familyKeyOf(villager);
+  return 'i:'+(vid||String((v&&v.name)||'x'+Math.random()));
+}
+function migrantRegionOf(v){
+  var prov=String(v.province||'').trim(),city=String(v.city||'').trim();
+  if(!prov){
+    var byId=provinceFromId(v.idCard);
+    if(byId&&byId!==homeProvince())return 'out'; // 身份证籍贯为外省，视为省外务工
+    prov=byId||homeProvince();
+  }
+  var hp=homeProvince();
+  if(prov!==hp)return 'out'; // 省外
+  var hc=homeCity();
+  if(city&&city!==hc)return 'inCityOut'; // 省内市外
+  if(city&&city===hc)return 'inCity'; // 市内
+  return 'inProvince'; // 省内（未填市）
+}
+function migrantStats(list){
+  var groups={out:[],inProvince:[],inCityOut:[],inCity:[]};
+  (list||D.migrant||[]).forEach(function(v){var r=migrantRegionOf(v);groups[r].push(v)});
+  function pack(arr){
+    var hs={};arr.forEach(function(v){hs[migrantHouseholdKeyOf(v)]=1});
+    return {ren:arr.length,hu:Object.keys(hs).length,list:arr};
+  }
+  return {out:pack(groups.out),inProvince:pack(groups.inProvince),inCityOut:pack(groups.inCityOut),inCity:pack(groups.inCity)};
+}
+function migrantSummary(){
+  var st=migrantStats();
+  function row(label,r){return '<div class="drow"><span class="k">'+label+'</span><span class="v">'+r.hu+' 户 '+r.ren+' 人</span></div>'}
+  return '<div class="detail" style="margin-bottom:11px"><div class="grp"><h4>'+ic('plane')+' 外出务工统计</h4>'+
+    row('省外务工',st.out)+row('省内务工',st.inProvince)+row('省内市外务工',st.inCityOut)+row('市内务工',st.inCity)+
+    '<div style="display:flex;gap:8px;margin-top:9px;flex-wrap:wrap">'+
+    '<button class="actbtn" id="btnLocHomeProv">定位：本省（'+esc(homeProvince())+'）</button>'+
+    '<button class="actbtn" id="btnLocHomeCity">定位：本级市（'+esc(homeCity())+'）</button>'+
+    '<button class="actbtn" id="btnMigrantExp">导出务工统计明细</button>'+
+    '</div></div></div>';
+}
+function editHomeRegion(kind){
+  var isProv=kind==='province',cur=isProv?homeProvince():homeCity();
+  var opts=isProv?PROVINCES.map(function(p){return p[1]}):[homeCity(),'贵阳市','遵义市','六盘水市','安顺市','毕节市','铜仁市','黔西南布依族苗族自治州','黔东南苗族侗族自治州','黔南布依族苗族自治州'];
+  var seen={};opts=opts.filter(function(o){if(seen[o])return false;seen[o]=1;return true});
+  document.getElementById('sheet').innerHTML='<h3>设置'+(isProv?'本省':'本级市')+'</h3>'+
+    '<div class="fld"><label>'+(isProv?'本省':'本级市')+'</label><select id="hrVal">'+
+      opts.map(function(o){return '<option value="'+esc(o)+'"'+(o===cur?' selected':'')+'>'+esc(o)+'</option>'}).join('')+
+    '</select></div>'+
+    '<button class="btn-edit" style="width:100%;padding:12px;border-radius:10px" id="hrSave">保存</button>';
+  document.getElementById('mask').classList.add('show');
+  document.getElementById('sheet').classList.add('show');
+  document.getElementById('hrSave').onclick=function(){
+    DB.set(isProv?'homeProvince':'homeCity',document.getElementById('hrVal').value);
+    closeSheet();toast('已保存，统计已更新');renderModule();
+  };
+}
+function exportMigrantStats(){
+  var st=migrantStats();
+  var head=['类别','姓名','身份证号','村组','省','市','务工地址','户号/户主'];
+  var rows=[head],labelMap={out:'省外务工',inProvince:'省内务工',inCityOut:'省内市外务工',inCity:'市内务工'};
+  Object.keys(labelMap).forEach(function(k){
+    st[k].list.forEach(function(v){
+      var villager=(D.villagers||[]).filter(function(x){return String(x.idCard||'').trim().toUpperCase()===String(v.idCard||'').trim().toUpperCase()})[0];
+      rows.push([labelMap[k],v.name||'',v.idCard||'',v.groupName||'',v.province||'',v.city||'',v.outgoingPlace||'',villager?(villager.householdCode||villager.name):'']);
+    });
+  });
+  downloadText(toCSV(rows),'外出务工统计_'+todayStr()+'.csv','text/csv;charset=utf-8');
+  toast('已导出务工统计明细');
 }
 /* 家庭人口：按户号分组，结合与户主关系/户主信息自动统计在世人数 */
 function familyKeyOf(v){
@@ -2544,12 +3038,7 @@ function renderVillageProfile(){
 function renderBigdata(fromModule){
   showPage('p-bigdata');
   var stats=STORE_KEYS.filter(function(k){return D[k]&&D[k].length}).map(function(k){
-    var n={villagers:'村民信息',death:'死亡报表',civil:'民政帮扶',incomeCalc:'收入核算',benefit:'惠农账号',
-      partyMember:'正式党员',partyDevelop:'党员发展登记',socialLedger:'养老保险',pensionSubsidy:'养老保险补贴',medicalLedger:'城乡医保',
-      migrant:'外出务工',returnLedger:'返乡回流',poverty:'脱贫人口',monitor:'监测对象',dangerHouse:'危房改造',
-      publicWelfare:'公益岗',disability:'残疾人信息',safetyDispute:'矛盾纠纷',safetyHazard:'安全隐患',
-      org:'组织机构',todo:'待办提醒',photoAlbums:'照片记录',financeDetails:'村级财务明细',financeReports:'报账登记',benefitSubsidy:'惠农补贴'}[k]||k;
-    return '<div class="drow"><span class="k">'+n+'</span><span class="v">'+D[k].length+' 条</span></div>';
+    return '<div class="drow"><span class="k">'+esc(storeCnName(k))+'</span><span class="v">'+D[k].length+' 条</span></div>';
   }).join('');
   var total=STORE_KEYS.reduce(function(a,k){return a+(D[k]||[]).length},0);
   setTop('底册大数据',fromModule?'数据总览':'共 '+total+' 条记录',{back:!!fromModule,act:false});
@@ -2603,7 +3092,7 @@ function renderMe(fromModule){
    '<button class="btn-edit" style="flex:1;padding:11px;border-radius:10px" id="btnReg2">注册账号</button>'+
    '<button class="btn-del" style="flex:1;padding:11px;border-radius:10px" id="btnForgot2">找回密码</button></div></div>'+
    '<div class="grp"><h4>'+ic('doc')+' 关于</h4>'+
-   '<div class="drow"><span class="k">版本</span><span class="v">手机版 v2.43</span></div>'+
+   '<div class="drow"><span class="k">版本</span><span class="v">手机版 v2.44</span></div>'+
    '<div class="drow"><span class="k">功能模块</span><span class="v">16 个</span></div></div></div>'+
    '<div class="note">智慧村务 · 为了方便在手机上使用而设计</div>';
   var bsv=document.getElementById('btnSaveVillage');
@@ -2721,6 +3210,16 @@ function labelGroup(k){
   if(/^(childrenCount|schoolingStatus|emergencyContact|emergencyPhone|disabledFlag|emptyNestFlag|subsidyType|bankName|bankCard|crimeType|helpStatus|spouseName|spouseIdCard|spouseHouseNumber)$/.test(k))return '业务信息';
   return '其他信息';
 }
+var STORE_CN={villagers:'村民信息',death:'死亡报表',civil:'民政帮扶',incomeCalc:'收入核算',benefit:'惠农账号',
+ partyMember:'正式党员',partyDevelop:'党员发展登记',socialLedger:'养老保险',pensionSubsidy:'养老保险补贴',medicalLedger:'城乡医保',
+ migrant:'外出务工',returnLedger:'返乡回流',poverty:'脱贫人口',monitor:'监测对象',dangerHouse:'危房改造',
+ publicWelfare:'公益岗管理',disability:'残疾人信息',safetyDispute:'矛盾纠纷',safetyHazard:'安全隐患',
+ org:'组织机构',todo:'待办提醒',benefitSubsidy:'惠农补贴',photoAlbums:'照片记录',
+ leftWomen:'留守妇女',leftChildren:'留守儿童',leftElderly:'留守老人',disabilitySubsidy:'残疾人双项补贴',
+ unmarriedYouth:'大龄未婚青年',blendedFamily:'组合家庭',communityCorrection:'社区矫正对象',
+ temporaryRescue:'临时救助',microCredit:'小额信贷',rainPlan:'雨露计划',
+ financeDetails:'村级财务明细',financeReports:'报账登记'};
+function storeCnName(s){return STORE_CN[s]||String(s||'')}
 function storeName(s){
   if(s==='__civil_low')return '低保';
   if(s==='__civil_special')return '特困';
@@ -2728,15 +3227,7 @@ function storeName(s){
   if(s==='__subsidyYears')return '补贴年度';
   if(String(s).indexOf('__org_')===0)return orgTypeFromStore(s);
   if(String(s).indexOf('__sub_')===0)return subsidyTypeFromStore(s);
-  var n={villagers:'村民信息',death:'死亡报表',civil:'民政帮扶',incomeCalc:'收入核算',benefit:'惠农账号',
-   partyMember:'正式党员',partyDevelop:'党员发展登记',socialLedger:'养老保险',pensionSubsidy:'养老保险补贴',medicalLedger:'城乡医保',
-   migrant:'外出务工',returnLedger:'返乡回流',poverty:'脱贫人口',monitor:'监测对象',dangerHouse:'危房改造',
-   publicWelfare:'公益岗管理',disability:'残疾人信息',safetyDispute:'矛盾纠纷',safetyHazard:'安全隐患',
-      org:'组织机构',todo:'待办提醒',benefitSubsidy:'惠农补贴',
-      leftWomen:'留守妇女',leftChildren:'留守儿童',leftElderly:'留守老人',disabilitySubsidy:'残疾人双项补贴',
-      unmarriedYouth:'大龄未婚青年',blendedFamily:'组合家庭',communityCorrection:'社区矫正对象',
-      financeDetails:'村级财务明细',financeReports:'报账登记'};
-  return n[s]||'详情';
+  return STORE_CN[s]||'详情';
 }
 var curDetailFrom='villagers';
 function backFromDetail(){
@@ -2771,12 +3262,17 @@ function askDeleteDeathVillagers(list){
   });
   if(!arr.length)return;
   var names=arr.map(function(v){return v.name||v.idCard||'该村民'}).join('、');
-  confirmSheet('删除村民信息','死亡报表已关联 '+arr.length+' 位村民（'+names+'），是否同步从「村民信息」中删除对应记录？',function(){
+  var hasHouseholder=arr.some(function(v){return String(v.relationToHouseholder||'').trim()==='户主'});
+  var msg='死亡报表已关联 '+arr.length+' 位村民（'+names+'），是否同步从「村民信息」中删除对应记录？';
+  if(hasHouseholder)msg+='\n其中有户主，删除后将按户号与亲属关系自动指定同户成员为新户主。';
+  confirmSheet('删除村民信息',msg,function(){
     var ids={};arr.forEach(function(v){ids[String(v.id)]=1});
+    /* 户主死亡：先在同户成员中重新指定新户主 */
+    reassignHouseholder(arr,D.villagers||[]);
     D.villagers=(D.villagers||[]).filter(function(v){return !ids[String(v.id)]});
     refreshFamilyPopulation();
     save('villagers');
-    toast('已删除 '+arr.length+' 条村民信息');
+    toast('已删除 '+arr.length+' 条村民信息'+(hasHouseholder?'，并已重新指定户主':''));
     if(document.getElementById('p-villagers')&&document.getElementById('p-villagers').classList.contains('active'))renderVillagerList('');
   });
 }
@@ -2786,6 +3282,11 @@ function openForm(store,id){
   if(store==='villagers')refreshFamilyPopulation();
   var f=FIELD_FOR[store]||[];
   var v=id?(getStoreList(store)||[]).find(function(x){return String(x.id)===String(id)})||{}:{};
+  /* 年度型模块：先选年度，新增记录自动带入该年度 */
+  if(!id&&STORE_FILTER_DEFS[store]&&STORE_FILTER_DEFS[store].some(function(d){return d.type==='year'})){
+    var yv=filterVal(store,'year')||DEFAULT_SUBSIDY_YEAR;
+    v={year:yv};
+  }
   var html='<div class="form">';
   f.forEach(function(fd){
     var val=v[fd.k]==null?'':v[fd.k];
@@ -2991,6 +3492,32 @@ function openForm(store,id){
     };
     idEl.addEventListener('input',fillById);idEl.addEventListener('change',fillById);fillById();
   }
+  if(store==='migrant'){
+    var addrEl=document.querySelector('#p-form [data-k=outgoingPlace]');
+    if(addrEl){
+      var fillPC=function(){
+        var pc=parseProvinceCity(addrEl.value);
+        var pe=document.querySelector('#p-form [data-k=province]'),ce=document.querySelector('#p-form [data-k=city]');
+        if(pe&&pc.province)pe.value=pc.province;
+        if(ce&&pc.city)ce.value=pc.city;
+      };
+      addrEl.addEventListener('change',fillPC);addrEl.addEventListener('blur',fillPC);
+    }
+    /* 身份证联动村民信息：识别务工人员，带出姓名/村组 */
+    var idElM=document.querySelector('#p-form [data-k=idCard]');
+    if(idElM){
+      var fillFromVillagerM=function(){
+        var vid=String(idElM.value||'').trim().toUpperCase();if(vid.length<18)return;
+        var v=(D.villagers||[]).filter(function(x){return String(x.idCard||'').trim().toUpperCase()===vid})[0];
+        if(!v)return;
+        ['name','groupName'].forEach(function(k){
+          var e=document.querySelector('#p-form [data-k='+k+']');
+          if(e&&!String(e.value||'').trim()&&v[k])e.value=v[k];
+        });
+      };
+      idElM.addEventListener('change',fillFromVillagerM);idElM.addEventListener('blur',fillFromVillagerM);
+    }
+  }
   if(store==='partyMember')bindPartyFormAuto();
   if(store==='death'&&!id){
     var fillFromVillager=function(){
@@ -3042,6 +3569,7 @@ function saveForm(){
   }
   deriveIdFields(obj);
   forceDeriveStoreFields(curFormStore,obj);
+  if(baseStore(curFormStore)==='migrant')fillMigrantProvinceCity(obj);
   if(baseStore(curFormStore)==='partyMember')applyPartyDerived(obj);
   if(curFormStore==='death')deathVillager=applyDeathVillager(obj);
   if(curFormStore==='__civil_special')obj.category='特困';
@@ -3424,6 +3952,7 @@ function doImportRows(store,rows){
     }
     if(!skipIdDeriveStore(store))forceDeriveIdFields(o);
     forceDeriveStoreFields(store,o);
+    if(baseStore(store)==='migrant')fillMigrantProvinceCity(o);
     if(baseStore(store)==='partyMember')applyPartyDerived(o);
     if(store==='death'){var dv=applyDeathVillager(o);if(dv)deathMatches.push(dv)}
     if(store.indexOf('__civil_special')===0)o.category='特困';
@@ -3674,8 +4203,11 @@ document.addEventListener('click',function(e){
   var c=e.target.closest&&e.target.closest('[data-clear]');
   if(c){var el=document.getElementById(c.dataset.clear);if(el){el.value='';el.dispatchEvent(new Event('input',{bubbles:true}))}}
 });
+var curTopActOverride=null;
 document.getElementById('btnTopAct').onclick=function(){
+  if(curTopActOverride){var fn=curTopActOverride;fn();return}
   if(curTab==='villagers'){openForm('villagers',null)}
+  else if(curStore==='photoAlbums'){openForm('photoAlbums',null)}
   else if(curStore&&storeWritable(curStore)){
     openForm(curStore,null);
   }
@@ -3778,8 +4310,9 @@ function openAccountSheet(kind){
       if(!a){toast('请填写问题答案');return}
       var all=ensureAccounts();
       all.push({user:u,pass:p,question:q,answer:a});DB.set('users',all);
+      cloneAccountDataTo(u);
       closeSheet();document.getElementById('lgUser').value=u;document.getElementById('lgPass').value=p;
-      doLogin(u,p);toast('注册成功，已自动登录');
+      doLogin(u,p);toast('注册成功，已带入当前数据并自动登录');
     }else{
       if(!found){found=findAccount(u)}
       if(!found){toast('账号不存在');return}

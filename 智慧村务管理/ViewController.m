@@ -39,6 +39,7 @@
         "if(window.Android)return;"
         "window.Android={saveFile:function(name,b64,mime){try{window.webkit.messageHandlers.iosBridge.postMessage({type:'saveFile',name:name,data:b64,mime:mime||'text/plain'})}catch(e){}}};"
         "window.NativeCamera={takePhoto:function(){try{window.webkit.messageHandlers.iosBridge.postMessage({type:'cameraTake'})}catch(e){window.onNativePhotoError&&window.onNativePhotoError('相机启动失败')}}};"
+        "window.NativeDial={dial:function(n){try{window.webkit.messageHandlers.iosBridge.postMessage({type:'dial',number:n||''})}catch(e){}}};"
         "})();";
     [webView evaluateJavaScript:js completionHandler:nil];
 }
@@ -60,6 +61,24 @@
         [self.webView evaluateJavaScript:alert completionHandler:nil];
     } else if ([type isEqualToString:@"cameraTake"]) {
         [self takeNativePhoto];
+    } else if ([type isEqualToString:@"dial"]) {
+        NSString *number = body[@"number"] ?: @"";
+        NSMutableString *digits = [NSMutableString string];
+        for (NSInteger i = 0; i < number.length; i++) {
+            unichar ch = [number characterAtIndex:i];
+            if ((ch >= '0' && ch <= '9') || ch == '+') [digits appendFormat:@"%C", ch];
+        }
+        if (digits.length > 0) {
+            NSString *tel = [NSString stringWithFormat:@"tel:%@", digits];
+            NSURL *url = [NSURL URLWithString:tel];
+            if (url && [[UIApplication sharedApplication] canOpenURL:url]) {
+                if (@available(iOS 10.0, *)) {
+                    [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
+                } else {
+                    [[UIApplication sharedApplication] openURL:url];
+                }
+            }
+        }
     }
 }
 
