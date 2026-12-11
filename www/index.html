@@ -222,6 +222,9 @@ a{color:inherit;text-decoration:none}
 .btn-edit{background:var(--grad);color:#fff}
 .btn-del{background:#fff;color:var(--danger);border:1px solid #f3c9cb}
 .form{background:#fff;border-radius:16px;padding:6px 16px 16px;box-shadow:var(--sh)}
+.form.pairform{display:flex;flex-wrap:wrap;column-gap:12px}
+.form.pairform>.fld{width:100%;box-sizing:border-box}
+.form.pairform>.fld.half{width:calc(50% - 6px)}
 .fld{padding:11px 0;border-bottom:1px solid var(--line)}
 .fld:last-child{border:0}
 .fld>label{display:block;font-size:12px;color:var(--sub);margin-bottom:6px;font-weight:600}
@@ -469,7 +472,7 @@ function migrateLegacyAdmin(){
 var D={};
 var STORE_KEYS=['villagers','death','civil','incomeCalc','benefit','partyMember','partyDevelop',
  'socialLedger','pensionSubsidy','medicalLedger','migrant','returnLedger','poverty','monitor','dangerHouse','publicWelfare',
- 'safetyDispute','safetyHazard','org','disability','todo','photoAlbums','financeDetails','financeReports','benefitSubsidy',
+ 'safetyDispute','marriageDispute','extremePerson','safetyHazard','org','disability','todo','photoAlbums','financeDetails','financeReports','benefitSubsidy',
  'leftWomen','leftChildren','leftElderly','disabilitySubsidy','unmarriedYouth','blendedFamily','communityCorrection',
  'microCredit','rainPlan','users'];
 /* 账号表是全局共享数据：任何“清空/重置业务数据”都不能删除它。
@@ -520,6 +523,8 @@ function initData(forceDemo){
   ensureAccounts();
   STORE_KEYS.forEach(function(k){ if(k==='users')return; D[k]=DB.get(k,null); });
   normalizeDisabilitySubsidy();
+  /* 旧版演示村民（20 条固定姓名）自动升级为 100 户 400+ 人版本 */
+  if(D.villagers&&D.villagers.length&&D.villagers.length<50&&D.villagers.every(function(v){return NAMES.indexOf(v.name)>=0}))D.villagers=genVillagers();
   if(!D.villagers||!D.villagers.length){ D.villagers=genVillagers(); }
   if(!D.todo||!D.todo.length){ D.todo=genTodo(); }
   if(!D.partyMember){ D.partyMember=genParty(); }
@@ -609,6 +614,7 @@ function initData(forceDemo){
     enrollDate:'2025-09-01',graduateDate:'2026-07-01',semester:i%2?'秋季':'春季',
     education:['高中','大专','本科'][i],school:['县民族中学','职业技术学院','师范大学'][i],
     major:['理科','护理','教育学'][i],subsidyAmount:String(1500+i*500),remark:''}})}
+  seedMissingDemoData();
   (D.socialLedger||[]).forEach(function(v){if(v.payMarks)v.payYears=String(pensionPaidYears(v))});
   STORE_KEYS.forEach(function(k){ if(D[k]==null) D[k]=[]; });
   syncVirtualStores();
@@ -947,9 +953,18 @@ var FIELD_MAP={
   publicWelfare:[{k:'name',l:'姓名',t:'text',req:1},{k:'groupName',l:'村组',t:'text'},{k:'idCard',l:'身份证号',t:'idcard'},{k:'postType',l:'岗位类型',t:'select',o:['保洁员','护林员']},
     {k:'phone',l:'联系电话',t:'tel'},{k:'responsibleArea',l:'负责区域',t:'text'},{k:'salary',l:'岗位补贴（元/月）',t:'number'},
     {k:'remark',l:'备注',t:'textarea',full:1}],
-  safetyDispute:[{k:'title',l:'纠纷标题',t:'text',req:1},{k:'type',l:'纠纷类型',t:'text'},{k:'parties',l:'当事双方',t:'text'},
+  safetyDispute:[{k:'title',l:'纠纷标题',t:'text',req:1},
+    {k:'type',l:'纠纷类型',t:'select',o:['地界纠纷','邻里纠纷','经济纠纷','土地纠纷','房屋宅基地纠纷','家庭纠纷','劳资纠纷','债务纠纷','损害赔偿纠纷','其他纠纷']},
+    {k:'partyA',l:'当事方（甲方）',t:'text',half:1},{k:'partyB',l:'当事方（乙方）',t:'text',half:1},
     {k:'occurDate',l:'发生日期',t:'date'},{k:'status',l:'状态',t:'select',o:['待调解','调解中','已化解']},
     {k:'result',l:'化解结果',t:'textarea',full:1}],
+  marriageDispute:[{k:'maleName',l:'男方姓名',t:'text',req:1,half:1},{k:'maleIdCard',l:'男方身份证号',t:'idcard',half:1},
+    {k:'femaleName',l:'女方姓名',t:'text',req:1,half:1},{k:'femaleIdCard',l:'女方身份证号',t:'idcard',half:1},
+    {k:'type',l:'纠纷类型',t:'select',o:['离婚纠纷','彩礼纠纷','感情纠纷','同居关系纠纷','抚养权纠纷','财产分割纠纷','婚约纠纷','其他婚恋纠纷']}],
+  extremePerson:[{k:'name',l:'姓名',t:'text',req:1},{k:'idCard',l:'身份证号',t:'idcard'},
+    {k:'phone',l:'联系电话',t:'tel'},{k:'groupName',l:'村组',t:'text'},
+    {k:'extremeType',l:'极端类型',t:'select',o:['言语过激','对社会不满','行为极端','扬言滋事','精神异常','上访缠访','其他']},
+    {k:'remark',l:'备注',t:'textarea',full:1}],
   safetyHazard:[{k:'title',l:'隐患名称',t:'text',req:1},{k:'location',l:'位置',t:'text'},
     {k:'level',l:'隐患等级',t:'select',o:['一般','较大','重大']},{k:'findDate',l:'发现日期',t:'date'},
     {k:'rectification',l:'整改措施',t:'textarea',full:1},{k:'status',l:'状态',t:'select',o:['待整改','整改中','已整改']}],
@@ -1053,7 +1068,8 @@ var MODULE_TABS={
   ruralRevitalization:[{l:'脱贫人口',s:'poverty'},{l:'监测对象',s:'monitor'},{l:'危房改造',s:'dangerHouse'},{l:'小额信贷',s:'microCredit'},{l:'雨露计划',s:'rainPlan'}],
   benefitAccount:[{l:'惠农账号',s:'benefit'}],
   humanSettlement:[{l:'公益岗管理',s:'publicWelfare'}],
-  safetyProduction:[{l:'矛盾纠纷',s:'safetyDispute'},{l:'安全隐患',s:'safetyHazard'},
+  safetyProduction:[{l:'矛盾纠纷',s:'safetyDispute'},{l:'婚恋纠纷',s:'marriageDispute'},{l:'极端人员登记',s:'extremePerson'},
+    {l:'安全隐患',s:'safetyHazard'},
     {l:'大龄未婚青年',s:'unmarriedYouth'},{l:'组合家庭',s:'blendedFamily'},{l:'社区矫正对象',s:'communityCorrection'}],
   organization:[{l:'组织机构',s:'org'}],
   todayTodo:[{l:'待办事项',s:'todo'}],
@@ -1065,7 +1081,8 @@ var FIELD_FOR={
   socialLedger:FIELD_MAP.socialLedger, pensionSubsidy:FIELD_MAP.pensionSubsidy, medicalLedger:FIELD_MAP.medicalLedger,
   migrant:FIELD_MAP.migrant, returnLedger:FIELD_MAP.returnLedger,
   poverty:FIELD_MAP.poverty, monitor:FIELD_MAP.monitor, dangerHouse:FIELD_MAP.dangerHouse, publicWelfare:FIELD_MAP.publicWelfare,
-  safetyDispute:FIELD_MAP.safetyDispute, safetyHazard:FIELD_MAP.safetyHazard,
+  safetyDispute:FIELD_MAP.safetyDispute, marriageDispute:FIELD_MAP.marriageDispute, extremePerson:FIELD_MAP.extremePerson,
+  safetyHazard:FIELD_MAP.safetyHazard,
   org:FIELD_MAP.org, disability:FIELD_MAP.disability, todo:FIELD_MAP.todo,
   photoAlbums:FIELD_MAP.photoAlbums,
   benefitSubsidy:null,
@@ -1307,6 +1324,7 @@ function incCalc(v){
 var LIST_MAIN={villagers:'name',death:'name',civil:'name',incomeCalc:'name',benefit:'farmerName',
  partyMember:'name',partyDevelop:'name',socialLedger:'name',pensionSubsidy:'name',medicalLedger:'name',migrant:'name',
  returnLedger:'name',poverty:'name',monitor:'name',dangerHouse:'name',publicWelfare:'name',safetyDispute:'title',
+ marriageDispute:'maleName',extremePerson:'name',
  safetyHazard:'title',org:'name',disability:'name',todo:'title',photoAlbums:'name',financeDetails:'name',financeReports:'name',
  microCredit:'name',rainPlan:'name',
  benefitSubsidy:'name',leftWomen:'name',leftChildren:'name',leftElderly:'name',disabilitySubsidy:'name',
@@ -1318,6 +1336,9 @@ function pensionPaidYears(v){
 }
 var LIST_SUB={
  villagers:function(v){return [v.groupName&&('村组 '+v.groupName),v.phone].filter(Boolean).join(' · ')},
+ marriageDispute:function(v){return [v.femaleName&&('女方 '+v.femaleName),v.type].filter(Boolean).join(' · ')},
+ extremePerson:function(v){return [v.groupName&&('村组 '+v.groupName),v.extremeType,v.phone].filter(Boolean).join(' · ')},
+ safetyDispute:function(v){return [v.type,v.partyA&&('甲方 '+v.partyA),v.partyB&&('乙方 '+v.partyB)].filter(Boolean).join(' · ')},
  death:function(v){return [v.groupName&&('村组 '+v.groupName),v.deathDate&&('死亡 '+v.deathDate),v.villagerId?'已关联村民':''].filter(Boolean).join(' · ')},
  dangerHouse:function(v){return [v.groupName&&('村组 '+v.groupName),v.applyYear&&('申请 '+v.applyYear+' 年'),v.fundStatus].filter(Boolean).join(' · ')},
  civil:function(v){return [v.category,v.phone].filter(Boolean).join(' · ')},
@@ -1365,17 +1386,52 @@ function groupNames(){
   (D.villagers||[]).forEach(function(v){var g=String(v.groupName||'').trim();if(g&&!seen[g]){seen[g]=1;arr.push(g)}});
   return arr.length?arr:DEFAULT_GROUPSN.slice();
 }
+var DEMO_SURNAMES=['王','李','张','刘','陈','杨','赵','黄','周','吴','徐','孙','马','朱','胡','郭','何','高','林','罗'];
+var DEMO_GIVEN=['建国','秀英','明','晓芳','志强','丽','国平','文斌','桂兰','晓明','海燕','德胜','秀兰','建华','小梅','国强','玉兰','志明','晓东','春梅','家福','立新','艳','勇','军','娜','涛','超','敏','静'];
+function demoCheckDigit(base){
+  var w=[7,9,10,5,8,4,2,1,6,3,7,9,10,5,8,4,2],c='10X98765432',sum=0;
+  for(var i=0;i<17;i++)sum+=Number(base.charAt(i))*w[i];
+  return c.charAt(sum%11);
+}
+function demoId(seq,birth,gender){
+  var n=100+(seq%899);
+  if((n%2===1)!==(gender==='男'))n+=1;
+  var base='522101'+birth+String(n);
+  return base+demoCheckDigit(base);
+}
+function demoBirth(year,i){
+  return String(year)+String(i%12+1).padStart(2,'0')+String(i%28+1).padStart(2,'0');
+}
+function demoName(i){
+  return DEMO_SURNAMES[i%DEMO_SURNAMES.length]+DEMO_GIVEN[Math.floor(i/DEMO_SURNAMES.length)%DEMO_GIVEN.length];
+}
+/* 演示村民：100 户，户均约 4.8 人（合计 480 人以上），户号/身份证号可用于联动统计 */
 function genVillagers(){
-  return NAMES.map(function(n,i){ return {
-    id:uid()+i, name:n, gender:i%2?'女':'男', groupName:GROUPSN[i%6],
-    householdCode:'H'+(100+i), householder:i%3===0?n:NAMES[(i+1)%NAMES.length],
-    relationToHouseholder:i%3===0?'户主':'家庭成员', idCard:'522101'+(19900101+i)+'001'+String(i%10),
-    phone:'138'+(10000000+i*137), nation:i%9===0?'苗族':'汉族',
-    politicalStatus:i%5===0?'中共党员':'群众', birthday:(1980+i)+'-'+(i%12+1)+'-'+(i%28+1),
-    houseNumber:GROUPSN[i%6]+(i+1)+'号', residenceStatus:i%7===0?'外出':'常住',
-    isPoverty:i%8===0?'是':'否', isLowIncome:i%6===0?(['低保A类','低保B类','低保C类'][i%3]):'',
-    isFiveGuarantee:i%12===0?'是':'否', remark:''
-  };});
+  var out=[],base=uid(),seq=1;
+  for(var h=0;h<100;h++){
+    var group=GROUPSN[h%6],code='H'+(101+h);
+    var hhGender=h%4===0?'女':'男',hhYear=1955+(h%22),hhName=demoName(h*4);
+    function add(name,gender,year,rel,idx){
+      var birth=demoBirth(year,idx);
+      out.push({
+        id:base+seq,name:name,gender:gender,groupName:group,householdCode:code,
+        householder:hhName,relationToHouseholder:rel,idCard:demoId(seq,birth,gender),
+        phone:'138'+(10000000+((seq*137)%89999999)),nation:h%13===0?'苗族':'汉族',
+        politicalStatus:(rel==='户主'&&h%3===0)?'中共党员':'群众',birthday:birth,
+        age:String(2026-year),houseNumber:group+(h+1)+'号',residenceStatus:'常住',
+        isPoverty:'否',isLowIncome:'',isFiveGuarantee:'否',remark:''
+      });
+      seq++;
+    }
+    add(hhName,hhGender,hhYear,'户主',h);
+    add(demoName(h*4+1),hhGender==='男'?'女':'男',hhYear+(h%5)-2,'配偶',h+1);
+    var kids=2+(h%2);
+    for(var c=0;c<kids;c++)add(demoName(h*4+2+c),(h+c)%2?'女':'男',1995+((h+c*3)%20),'子女',h+2+c);
+    if(h%3===0)add(demoName(h*4+5),(h%2)?'女':'男',1938+(h%15),'父母',h+5);
+  }
+  var hs={};out.forEach(function(v){(hs[v.householdCode]=hs[v.householdCode]||[]).push(v)});
+  Object.keys(hs).forEach(function(k){hs[k].forEach(function(v){v.familyPopulation=String(hs[k].length)})});
+  return out;
 }
 function genTodo(){
   return [
@@ -1399,6 +1455,97 @@ function genCivil(){
     category:i%3===0?'低保':i%3===1?'特困':'低保边缘',subCategory:'',groupName:GROUPSN[i%6],idCard:'52210119550101'+(1000+i),
     phone:'137'+(10000000+i*99),address:GROUPSN[i%6]+(i+2)+'号',amount:String(300+i*50),
     status:'在享',guardianName:'',guardianPhone:'',bankName:'',bankCard:'',remark:''};});
+}
+/* 为所有模块补齐演示数据：只填充当前为空的模块，不覆盖用户已录入内容 */
+function seedMissingDemoData(){
+  var vs=D.villagers||[],base=uid();
+  function pick(i){return vs[(i*7)%vs.length]||{}}
+  function person(i,extra){
+    var v=pick(i),o={id:base+i,name:v.name||'',idCard:v.idCard||'',groupName:v.groupName||'',phone:v.phone||''};
+    if(extra)Object.keys(extra).forEach(function(k){o[k]=extra[k]});
+    return o;
+  }
+  function fill(store,rows){if(!D[store]||!D[store].length)D[store]=rows}
+  function payMarks(n){var m={};for(var y=2012;y<=2031;y++)m[y]=(y<2012+n?'已缴费':'未缴费');return JSON.stringify(m)}
+  var i,p;
+  /* 死亡报表 */
+  fill('death',[0,1,2,3,4,5].map(function(i){
+    var v=pick(i*13+3);
+    return person(i*13+3,{gender:v.gender||'男',age:String(70+i),deathDate:'2025-'+String(i%12+1).padStart(2,'0')+'-15',
+      familyName:pick(i*13+5).name||'',familyPhone:'138'+(20000000+i),remark:'演示数据'});
+  }));
+  /* 社保查询 / 养老保险补贴 / 城乡医保 */
+  fill('socialLedger',Array.from({length:12},function(_,i){
+    var v=pick(i+1),n=8+i%6;
+    return person(i+1,{gender:v.gender||'男',birthday:v.birthday||'',age:String(60+i),payYears:String(n),payMarks:payMarks(n)});
+  }));
+  fill('pensionSubsidy',Array.from({length:12},function(_,i){
+    return person(i+1,{gender:pick(i+1).gender||'男',age:String(60+i),subsidyAmount:String(120+i*10)});
+  }));
+  fill('medicalLedger',Array.from({length:12},function(_,i){
+    var v=pick(i+1);
+    return person(i+1,{gender:v.gender||'男',birthday:v.birthday||'',age:String(60+i),medicalCode:'YL'+(20260000+i)});
+  }));
+  /* 外出务工 / 返乡回流：覆盖本省本市与多省务工，供省市联动筛选演示 */
+  var dests=[['云南省','宣威市','云南省宣威市务工'],['云南省','昆明市','云南省昆明市务工'],
+    ['贵州省','贵阳市','贵州省贵阳市务工'],['广东省','深圳市','广东省深圳市务工'],
+    ['浙江省','杭州市','浙江省杭州市务工'],['四川省','成都市','四川省成都市务工']];
+  fill('migrant',Array.from({length:24},function(_,i){
+    var d=dests[i%dests.length];
+    return fillMigrantProvinceCity(person(i+2,{province:d[0],city:d[1],outgoingPlace:d[2],remark:'演示数据'}));
+  }));
+  fill('returnLedger',Array.from({length:8},function(_,i){
+    return person(i+3,{returnDate:'2026-0'+(i%9+1)+'-12',reason:['家庭照料','本地就业','身体原因'][i%3],remark:'演示数据'});
+  }));
+  /* 乡村振兴：脱贫人口 / 监测对象 */
+  fill('poverty',Array.from({length:12},function(_,i){
+    var v=pick(i*3);
+    return person(i*3,{relationToHouseholder:v.relationToHouseholder||'户主',householdCode:v.householdCode||'',
+      personCode:'P'+(1001+i),riskClearDate:i%3?'2025-12-01':'',remark:'演示数据'});
+  }));
+  fill('monitor',Array.from({length:12},function(_,i){
+    var v=pick(i*3+1);
+    return person(i*3+1,{relationToHouseholder:v.relationToHouseholder||'户主',
+      monitorType:['脱贫不稳定户','边缘易致贫户','突发严重困难户'][i%3],householdCode:v.householdCode||'',
+      personCode:'M'+(2001+i),riskCleared:i%2?'否':'是',riskClearDate:i%2?'':'2026-03-01',remark:'演示数据'});
+  }));
+  /* 安全稳定：矛盾纠纷 / 婚恋纠纷 / 极端人员 / 安全隐患 */
+  fill('safetyDispute',Array.prototype.map.call([0,1,2,3,4,5,6,7],function(i){
+    var a=pick(i*5+2),b=pick(i*7+11);
+    return {id:base+100+i,title:(a.groupName||'')+'邻里土地纠纷',
+      type:['地界纠纷','邻里纠纷','经济纠纷','家庭纠纷','债务纠纷','房屋宅基地纠纷','其他纠纷','土地纠纷'][i%8],
+      partyA:a.name||'',partyB:b.name||'',occurDate:'2026-0'+(i%9+1)+'-12',
+      status:['待调解','调解中','已化解'][i%3],result:i%3===2?'已达成调解协议':'待进一步调解',remark:''};
+  }));
+  fill('marriageDispute',Array.prototype.map.call([0,1,2,3,4,5],function(i){
+    var m=pick(i*11+4),f=pick(i*11+9);
+    return {id:base+200+i,maleName:m.name||'',maleIdCard:m.idCard||'',femaleName:f.name||'',femaleIdCard:f.idCard||'',
+      type:['离婚纠纷','彩礼纠纷','感情纠纷','抚养权纠纷','财产分割纠纷','同居关系纠纷'][i%6],remark:''};
+  }));
+  fill('extremePerson',Array.prototype.map.call([0,1,2,3,4,5],function(i){
+    var p=pick(i*13+6);
+    return person(i+300,{extremeType:['言语过激','对社会不满','行为极端','扬言滋事','上访缠访','其他'][i%6],
+      remark:'演示数据，注意日常关注'});
+  }));
+  fill('safetyHazard',Array.prototype.map.call([0,1,2,3,4,5,6,7],function(i){
+    return {id:base+400+i,title:['村道塌方隐患','老旧房屋隐患','消防通道堵塞','电线老化隐患'][i%4]+(i+1),
+      location:(pick(i+3).groupName||'村内')+'区域',level:['一般','较大','重大'][i%3],
+      findDate:'2026-0'+(i%9+1)+'-08',rectification:'已安排专人限期整改',status:['待整改','整改中','已整改'][i%3]};
+  }));
+  fill('photoAlbums',Array.prototype.map.call([0,1,2,3],function(i){
+    return {id:base+500+i,name:['村民代表会议','环境整治行动','主题党日活动','走访排查记录'][i],
+      category:['会议','环境整治','活动','走访排查'][i],eventDate:'2026-0'+(i+2)+'-15',
+      location:pick(i+2).groupName||'村委会',photos:[],remark:'演示相册'};
+  }));
+  fill('financeDetails',Array.prototype.map.call([0,1,2,3],function(i){
+    return {id:base+600+i,name:['村级经费','公益岗补贴','基础设施维护','集体收益'][i],
+      date:'2026-'+(i%9+1)+'-05',total:String(20000+i*5000),uses:[]};
+  }));
+  fill('financeReports',Array.prototype.map.call([0,1,2,3,4,5,6,7,8,9],function(i){
+    return {id:base+700+i,name:['村级经费','公益岗补贴','基础设施维护','集体收益'][i%4],
+      date:'2026-'+(i%9+1)+'-'+(10+i%15),amount:String(800+i*120),
+      purpose:['办公用品','道路清扫','路灯维修','活动物资'][i%4]};
+  }));
 }
 
 /* ===== 路由与页面 ===== */
@@ -1426,7 +1573,9 @@ var STORE_FILTER_DEFS={
   socialLedger:[{k:'groupName',l:'村组',type:'group'}],
   pensionSubsidy:[{k:'groupName',l:'村组',type:'group'}],
   medicalLedger:[{k:'groupName',l:'村组',type:'group'}],
-  migrant:[{k:'groupName',l:'村组',type:'group'}],
+  migrant:[{k:'groupName',l:'村组',type:'group'},
+    {k:'province',l:'省',type:'province',all:'全部省份'},
+    {k:'city',l:'市',type:'city',all:'全部市'}],
   returnLedger:[{k:'groupName',l:'村组',type:'group'}],
   poverty:[{k:'groupName',l:'村组',type:'group'},{k:'onlyHouseholder',l:'查看户主',type:'static',opts:[{v:'1',l:'仅户主'}]}],
   monitor:[{k:'groupName',l:'村组',type:'group'},{k:'onlyHouseholder',l:'查看户主',type:'static',opts:[{v:'1',l:'仅户主'}]},{k:'riskCleared',l:'风险消除',type:'field'}],
@@ -1442,6 +1591,25 @@ var STORE_FILTER_DEFS={
 };
 /* 年度型模块：可选的年度列表 */
 function moduleYearOptions(){var a=[];for(var y=2025;y<=2040;y++)a.push(String(y));return a}
+/* 外出务工省市筛选：省列表含预设省份与已录入省份；市列表随选中省份联动 */
+function migrantProvinceOptions(store){
+  var seen={},out=[];
+  Object.keys(PROVINCE_CITIES||{}).forEach(function(p){if(!seen[p]){seen[p]=1;out.push(p)}});
+  (fieldOptions(store||'migrant','province')||[]).forEach(function(p){if(!seen[p]){seen[p]=1;out.push(p)}});
+  return out;
+}
+function migrantCityOptionsForFilter(pv,store){
+  var seen={},out=[];
+  function add(c){c=String(c||'').trim();if(c&&!seen[c]){seen[c]=1;out.push(c)}}
+  if(pv)(PROVINCE_CITIES[pv]||[]).forEach(add);
+  else Object.keys(PROVINCE_CITIES||{}).forEach(function(p){PROVINCE_CITIES[p].forEach(add)});
+  (getStoreList(store||'migrant')||[]).forEach(function(v){
+    var pc=parseProvinceCity(v.outgoingPlace);
+    if(pv&&String(v.province||'').trim()!==pv&&pc.province!==pv)return;
+    add(String(v.city||'').trim()||pc.city);
+  });
+  return out;
+}
 function storeFilterBar(store){
   var defs=STORE_FILTER_DEFS[store]||[];
   if(!defs.length)return '';
@@ -1451,6 +1619,10 @@ function storeFilterBar(store){
       opts=fieldOptions(store,'groupName');if(!opts.length)opts=groupNames();labels=opts;all=d.all||'全部村组';
     }else if(d.type==='static'){
       opts=d.opts.map(function(o){return o.v});labels=d.opts.map(function(o){return o.l});all=d.all||'全部';
+    }else if(d.type==='province'){
+      opts=migrantProvinceOptions(store);labels=opts;all=d.all||'全部省份';
+    }else if(d.type==='city'){
+      opts=migrantCityOptionsForFilter(filterVal(store,'province'),store);labels=opts;all=d.all||'全部市';
     }else if(d.type==='year'){
       opts=moduleYearOptions();labels=opts;all=d.all||'全部年度';
     }else{opts=fieldOptions(store,d.k);labels=opts;all=d.all||('全部'+d.l)}
@@ -1486,6 +1658,10 @@ function applyStoreFilters(store,list){
         if(val==='no'&&isOld)return false;
       }else if(d.k==='onlyHouseholder'){
         if(String(v.relationToHouseholder||'').trim()!=='户主')return false;
+      }else if(d.k==='province'||d.k==='city'){
+        var pv=String(v.province||'').trim(),ct=String(v.city||'').trim();
+        if(!pv||!ct){var pc=parseProvinceCity(v.outgoingPlace);if(!pv)pv=pc.province;if(!ct)ct=pc.city}
+        if((d.k==='province'?pv:ct)!==val)return false;
       }else if(String(v[d.k]==null?'':v[d.k])!==val)return false;
     }
     return true;
@@ -2074,7 +2250,7 @@ function renderModule(){
   if(curStore==='publicWelfare')html+=publicWelfareSummary()+publicWelfareFilterBar();
   else html+=storeFilterBar(curStore);
   if(curStore==='villagers')html+=villagerFilterBar();
-  html+=searchBar('mSearch','搜索记录','');
+  html+=searchBar('mSearch','搜索','');
   if(curStore!=='todo'){
     html+='<div class="tplbar"><button id="mTplExp">'+ic('export')+' 导出模板</button>'+
       '<button class="imp" id="mTplImp">'+ic('import')+' 导入模板</button>'+
@@ -2132,7 +2308,21 @@ function renderModule(){
     if(pr)pr.onclick=function(){pwFilterPost='';pwFilterGroup='';renderModule()};
   }
   document.querySelectorAll('#p-module .sf').forEach(function(sel){
-    sel.onchange=function(){setFilterVal(curStore,this.dataset.fk,this.value);refreshModuleView(si.value)};
+    sel.onchange=function(){
+      var k=this.dataset.fk;
+      setFilterVal(curStore,k,this.value);
+      if(curStore==='migrant'&&k==='province'){
+        setFilterVal(curStore,'city','');
+        var cs=document.querySelector('#p-module .sf[data-fk=city]');
+        if(cs){
+          var cities=migrantCityOptionsForFilter(this.value,curStore);
+          cs.innerHTML='<option value="">全部市</option>'+cities.map(function(c){
+            return '<option value="'+esc(c)+'">'+esc(c)+'</option>';
+          }).join('');
+        }
+      }
+      refreshModuleView(si.value);
+    };
   });
   var sfr=document.getElementById('sfReset');
   if(sfr)sfr.onclick=function(){storeFilterVals[curStore]={};renderModule()};
@@ -3093,7 +3283,7 @@ function migrantSummary(){
   var st=migrantStats();
   function row(label,r){return '<div class="drow"><span class="k">'+label+'</span><span class="v">'+r.hu+' 户 '+r.ren+' 人</span></div>'}
   return '<div class="detail" style="margin-bottom:11px"><div class="grp"><h4>'+ic('plane')+' 外出务工统计</h4>'+
-    row('省外务工',st.out)+row('外出务工（全部）',st.total)+row('整户外出务工',st.whole)+
+    row('外出务工',st.total)+row('省外务工',st.out)+row('整户外出务工',st.whole)+
     row('省内务工',st.inProvince)+row('省内市外务工',st.inCityOut)+row('市内务工',st.inCity)+
     '<div style="display:flex;gap:8px;margin-top:9px;flex-wrap:nowrap">'+
     '<button class="actbtn" id="btnLocHomeProv" style="flex:1;min-width:0">定位：本省<br><small>'+esc(homeProvince())+'</small></button>'+
@@ -3162,8 +3352,8 @@ function exportMigrantStats(){
   });
   rows.push([]);
   rows.push(['统计汇总','户数','人数']);
+  rows.push(['外出务工',st.total.hu,st.total.ren]);
   rows.push(['省外务工',st.out.hu,st.out.ren]);
-  rows.push(['外出务工（全部）',st.total.hu,st.total.ren]);
   rows.push(['整户外出务工',st.whole.hu,st.whole.ren]);
   rows.push(['省内务工',st.inProvince.hu,st.inProvince.ren]);
   rows.push(['省内市外务工',st.inCityOut.hu,st.inCityOut.ren]);
@@ -3359,7 +3549,7 @@ function renderMe(fromModule){
    '<button class="btn-edit" style="flex:1;padding:11px;border-radius:10px" id="btnReg2">注册账号</button>'+
    '<button class="btn-del" style="flex:1;padding:11px;border-radius:10px" id="btnForgot2">找回密码</button></div></div>'+
    '<div class="grp"><h4>'+ic('doc')+' 关于</h4>'+
-   '<div class="drow"><span class="k">版本</span><span class="v">手机版 v2.45</span></div>'+
+   '<div class="drow"><span class="k">版本</span><span class="v">手机版 v2.46</span></div>'+
    '<div class="drow"><span class="k">功能模块</span><span class="v">16 个</span></div></div></div>'+
    '<div class="note">智慧村务 · 为了方便在手机上使用而设计</div>';
   var bsv=document.getElementById('btnSaveVillage');
@@ -3481,7 +3671,8 @@ function labelGroup(k){
 var STORE_CN={villagers:'村民信息',death:'死亡报表',civil:'民政帮扶',incomeCalc:'收入核算',benefit:'惠农账号',
  partyMember:'正式党员',partyDevelop:'党员发展登记',socialLedger:'养老保险',pensionSubsidy:'养老保险补贴',medicalLedger:'城乡医保',
  migrant:'外出务工',returnLedger:'返乡回流',poverty:'脱贫人口',monitor:'监测对象',dangerHouse:'危房改造',
- publicWelfare:'公益岗管理',disability:'残疾人信息',safetyDispute:'矛盾纠纷',safetyHazard:'安全隐患',
+ publicWelfare:'公益岗管理',disability:'残疾人信息',safetyDispute:'矛盾纠纷',
+ marriageDispute:'婚恋纠纷',extremePerson:'极端人员登记',safetyHazard:'安全隐患',
  org:'组织机构',todo:'待办提醒',benefitSubsidy:'惠农补贴',photoAlbums:'照片记录',
  leftWomen:'留守妇女',leftChildren:'留守儿童',leftElderly:'留守老人',disabilitySubsidy:'残疾人双项补贴',
  unmarriedYouth:'大龄未婚青年',blendedFamily:'组合家庭',communityCorrection:'社区矫正对象',
@@ -3555,12 +3746,17 @@ function openForm(store,id){
     var yv=filterVal(store,'year')||DEFAULT_SUBSIDY_YEAR;
     v={year:yv};
   }
-  var html='<div class="form">';
+  /* 旧矛盾纠纷记录的“当事双方”拆分为甲/乙两栏，编辑时自动继承 */
+  if(store==='safetyDispute'&&v.parties&&!v.partyA){
+    var ps=String(v.parties).split(/\s*(?:与|和|,|，|\/|、|；|;)\s*/).filter(function(s){return s});
+    v.partyA=ps[0]||'';v.partyB=ps.slice(1).join(' ')||'';
+  }
+  var html='<div class="form'+(f.some(function(fd){return fd.half})?' pairform':'')+'">';
   f.forEach(function(fd){
     var val=v[fd.k]==null?'':v[fd.k];
     var condAttr=fd.cond?' data-ck="'+fd.cond.k+'" data-cv="'+esc(fd.cond.v)+'"':'';
     if(fd.stypes)condAttr+=' data-stypes="'+esc(fd.stypes.join('|'))+'"';
-    html+='<div class="fld"'+condAttr+(fd.full?' style="grid-column:1/-1"':'')+'><label>'+esc(fd.l)+(fd.req?' <span class="req">*</span>':'')+'</label>';
+    html+='<div class="fld'+(fd.half?' half':'')+'"'+condAttr+(fd.full?' style="grid-column:1/-1"':'')+'><label>'+esc(fd.l)+(fd.req?' <span class="req">*</span>':'')+'</label>';
     var ph='请输入'+fd.l;
     if(fd.t==='select'){
       html+='<select data-k="'+fd.k+'"><option value="">请选择</option>'+fd.o.map(function(o){
