@@ -63,6 +63,28 @@ a{color:inherit;text-decoration:none}
 #login .links{display:flex;gap:20px;justify-content:center;margin-top:10px}
 #login .links button{background:none;border:0;color:var(--primary);font-size:12.5px;font-weight:600;text-decoration:underline;padding:4px}
 
+/* ===== 设备授权激活门禁（方案A：客户端激活码） ===== */
+#activate{position:fixed;inset:0;z-index:300;background:var(--gradFlag);display:flex;flex-direction:column;
+  align-items:center;justify-content:center;color:#fff;padding:32px}
+#activate.hide{display:none}
+#activate>*{position:relative;z-index:1}
+#activate:before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.5;
+  background:repeating-linear-gradient(45deg,rgba(244,215,138,.10) 0 2px,transparent 2px 9px),
+    repeating-linear-gradient(-45deg,rgba(111,156,84,.10) 0 2px,transparent 2px 11px)}
+#activate .a-brand{width:88px;height:88px;border-radius:22px;background:rgba(255,255,255,.92);
+  display:flex;align-items:center;justify-content:center;margin-bottom:18px;padding:6px;box-shadow:0 12px 30px rgba(60,45,20,.3)}
+#activate .a-brand svg{width:100%;height:100%;border-radius:16px;overflow:hidden}
+#activate h1{font-size:23px;margin:0 0 6px;letter-spacing:2px}
+#activate .a-sub{margin:0 0 26px;opacity:.85;font-size:13px}
+#activate form{width:100%;max-width:340px;background:#fff;border-radius:20px;padding:22px;color:var(--text);box-shadow:var(--sh2)}
+#activate label{display:block;font-size:12px;color:var(--sub);margin-bottom:6px;font-weight:600}
+#activate input{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:13px 14px;background:#fafcfb;outline:none;
+  font-size:15px;letter-spacing:1px;text-transform:uppercase;font-family:monospace}
+#activate input:focus{border-color:var(--primary);background:#fff}
+#activate .a-btn{width:100%;background:var(--grad);color:#fff;border:0;border-radius:12px;padding:14px;font-weight:700;font-size:16px;margin-top:14px}
+#activate .a-msg{min-height:18px;margin-top:10px;text-align:center;font-size:12px;color:#ffd7d2}
+#activate .a-tip{text-align:center;font-size:11.5px;color:rgba(255,255,255,.85);margin-top:18px;line-height:1.7}
+
 /* ===== 应用框架 ===== */
 #app{display:none;min-height:100vh;padding-bottom:calc(72px + var(--safe-b))}
 #app.show{display:block}
@@ -401,6 +423,19 @@ a{color:inherit;text-decoration:none}
 </symbol>
 <symbol id="i-leaf2" viewBox="0 0 24 24"><path d="M12 21c6-3 9-8 9-13-6 1-9 5-9 13zM12 21C6 18 3 13 3 8c6 1 9 5 9 13z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
 </svg>
+
+<!-- 设备授权激活门禁 -->
+<div id="activate">
+  <div class="a-brand"><svg viewBox="0 0 48 48"><use href="#i-appicon"/></svg></div>
+  <h1>智慧村务</h1>
+  <p class="a-sub">设备授权激活</p>
+  <form id="actForm">
+    <div class="fld"><label>激活码</label><input id="actCode" placeholder="请输入管理员发放的激活码" autocomplete="off"></div>
+    <button type="submit" class="a-btn">激 活</button>
+    <div class="a-msg" id="actMsg"></div>
+  </form>
+  <div class="a-tip">本应用需授权后使用 · 激活信息仅保存在本设备<br>如需授权请向管理员索取激活码</div>
+</div>
 
 <!-- 登录 -->
 <div id="login">
@@ -2554,7 +2589,7 @@ function renderModule(){
   if(tabs.length>1&&!STYLE_MODULES[curModule]){
     html+='<div class="chips">'+tabs.map(function(t,i){return '<button class="chip '+(i===curTabIdx?'on':'')+'" data-ti="'+i+'">'+t.l+'</button>'}).join('')+'</div>';
   }
-  if(curStore.indexOf('__civil_')===0)html+=civilSummary(curStore);
+  if(curStore.indexOf('__civil_')===0||curStore==='disability')html+=civilSummary(curStore);
   if(curStore.indexOf('__org_')===0)html+=orgSummary(curStore);
   if(curStore==='migrant')html+=migrantSummary();
   if(curStore==='poverty'||curStore==='monitor')html+=povertyLinkSummary(curStore);
@@ -3939,6 +3974,8 @@ function renderMe(fromModule){
    '<div class="grp"><h4>'+ic('shield')+' 数据与账号</h4>'+
    '<div class="drow"><span class="k">当前账号</span><span class="v">'+esc(sessionStorage.getItem('prod::vapp_user')||'admin')+'</span></div>'+
    '<div class="drow"><span class="k">数据存储</span><span class="v">本地设备 · 按账号隔离</span></div>'+
+   '<div class="drow"><span class="k">设备授权</span><span class="v">'+(isActivated()?'已激活':'未激活')+'</span></div>'+
+   '<button class="btn-edit" style="width:100%;padding:11px;border-radius:10px;margin-top:8px" id="btnLicense">'+ic('shield')+' 授权管理</button>'+
    '<div style="display:flex;gap:8px;margin-top:10px">'+
    '<button class="btn-edit" style="flex:1;padding:11px;border-radius:10px" id="btnReset">重置演示数据</button>'+
    '<button class="btn-del" style="flex:1;padding:11px;border-radius:10px" id="btnLogout">退出登录</button></div>'+
@@ -3946,7 +3983,7 @@ function renderMe(fromModule){
    '<button class="btn-edit" style="flex:1;padding:11px;border-radius:10px" id="btnReg2">注册账号</button>'+
    '<button class="btn-del" style="flex:1;padding:11px;border-radius:10px" id="btnForgot2">找回密码</button></div></div>'+
    '<div class="grp"><h4>'+ic('doc')+' 关于</h4>'+
-   '<div class="drow"><span class="k">版本</span><span class="v">手机版 v2.52</span></div>'+
+   '<div class="drow"><span class="k">版本</span><span class="v">手机版 v2.53</span></div>'+
    '<div class="drow"><span class="k">功能模块</span><span class="v">16 个</span></div></div></div>'+
    '<div class="note">智慧村务 · 为了方便在手机上使用而设计</div>';
   var bsv=document.getElementById('btnSaveVillage');
@@ -3979,6 +4016,7 @@ function renderMe(fromModule){
   };
   document.getElementById('btnReg2').onclick=function(){openAccountSheet('reg')};
   document.getElementById('btnForgot2').onclick=function(){openAccountSheet('forgot')};
+  document.getElementById('btnLicense').onclick=function(){openLicenseSheet()};
   document.getElementById('btnBack').style.display=(fromModule?'flex':'none');
 }
 
@@ -5206,14 +5244,83 @@ document.getElementById('loginForm').onsubmit=function(e){
 };
 document.getElementById('btnReg').onclick=function(){openAccountSheet('reg')};
 document.getElementById('btnForgot').onclick=function(){openAccountSheet('forgot')};
-/* 启动 */
+/* ===== 设备授权激活（方案A：客户端激活码，防君子；校验与存储均在本机） ===== */
+var ACT_SECRET='ZCSW-vApp-2026',ACT_MASTER='ZCSW@2026';
+var ACT_ALPHA='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+var ACT_KEY='prod::vapp_lic';
+function actHash(s){var h=2166136261>>>0;for(var i=0;i<String(s).length;i++){h^=String(s).charCodeAt(i);h=Math.imul(h,16777619)>>>0}return h>>>0}
+function actCheck(p){var x=(actHash(ACT_SECRET+'|'+p)^actHash('Z|'+p+ACT_SECRET))>>>0,out='';for(var i=0;i<3;i++){out+=ACT_ALPHA.charAt(x%32);x=Math.floor(x/32)}return out}
+function checkActCode(code){
+  var raw=String(code||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+  if(raw.length!==11)return false;
+  return actCheck(raw.slice(0,8))===raw.slice(8);
+}
+function genActCode(){
+  var p='',buf=null;
+  try{if(window.crypto&&window.crypto.getRandomValues){buf=new Uint8Array(8);window.crypto.getRandomValues(buf)}}catch(e){}
+  for(var i=0;i<8;i++)p+=ACT_ALPHA.charAt((buf?buf[i]:Math.floor(Math.random()*256))%32);
+  var raw=p+actCheck(p);
+  return raw.slice(0,4)+'-'+raw.slice(4,8)+'-'+raw.slice(8);
+}
+function readActivation(){try{var v=JSON.parse(localStorage.getItem(ACT_KEY)||'null');return v&&checkActCode(v.code)?v:null}catch(e){return null}}
+function isActivated(){return !!readActivation()}
+function saveActivation(code){
+  try{localStorage.setItem(ACT_KEY,JSON.stringify({code:String(code).toUpperCase().replace(/[^A-Z0-9]/g,''),t:Date.now()}))}catch(e){}
+}
+function clearActivation(){try{localStorage.removeItem(ACT_KEY)}catch(e){}}
+function openLicenseSheet(){
+  promptPassword('授权管理','请输入管理密码以继续（仅管理员持有）',false,function(pw){
+    if(String(pw)!==ACT_MASTER){toast('管理密码错误');return}
+    var lic=readActivation();
+    var h='<h3>授权管理</h3>'+
+      '<div class="fld"><label>本机授权状态</label><div style="padding:11px;background:#fafcfb;border:1.5px solid var(--line);border-radius:10px;font-family:monospace">'+
+        (lic?('已激活 · '+esc(lic.code)+'<br><small style="color:var(--sub);font-family:inherit">激活时间 '+new Date(lic.t).toLocaleString()+'</small>'):'未激活')+'</div></div>'+
+      '<div class="fld"><label>生成新的激活码（发给其他设备使用）</label>'+
+        '<button class="btn-edit" style="width:100%;padding:12px;border-radius:10px" id="licGen">'+ic('plus')+' 生成激活码</button>'+
+        '<div id="licOut" style="margin-top:10px;font-size:16px;font-weight:700;letter-spacing:1px;font-family:monospace;word-break:break-all;color:var(--primary)"></div>'+
+        '<div class="note" style="margin-top:6px">每台设备首次使用需输入一个激活码；激活信息仅保存在该设备。</div></div>'+
+      '<button class="btn-del" style="width:100%;padding:12px;border-radius:10px;margin-top:6px" id="licOff">注销本机授权</button>'+
+      '<button class="f-cancel" style="width:100%;padding:11px;border-radius:10px;margin-top:8px" id="licCancel">关闭</button>';
+    document.getElementById('sheet').innerHTML=h;
+    document.getElementById('mask').classList.add('show');
+    document.getElementById('sheet').classList.add('show');
+    document.getElementById('licCancel').onclick=closeSheet;
+    document.getElementById('licGen').onclick=function(){
+      var code=genActCode(),out=document.getElementById('licOut');
+      out.textContent=code;
+      try{if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(code)}catch(e){}
+      toast('已生成激活码（可复制发给其他设备）');
+    };
+    document.getElementById('licOff').onclick=function(){
+      confirmSheet('注销本机授权','注销后本设备需要重新输入激活码才能使用，确定继续？',function(){
+        clearActivation();closeSheet();toast('已注销，即将返回授权页');
+        setTimeout(function(){try{location.reload()}catch(e){}},600);
+      });
+    };
+  });
+}
+function enterApp(){
+  if(sessionStorage.getItem('prod::vapp_login')==='1'){
+    document.getElementById('login').classList.add('hide');
+    document.getElementById('app').classList.add('show');
+    switchTab('home');
+  }
+}
+/* 启动：数据始终就绪；设备授权决定是否进入应用界面 */
 DB.setUser(sessionStorage.getItem('prod::vapp_user')||'');
 initData();
 restoreRememberLogin();
-if(sessionStorage.getItem('prod::vapp_login')==='1'){
-  document.getElementById('login').classList.add('hide');
-  document.getElementById('app').classList.add('show');
-  switchTab('home');
+document.getElementById('actForm').onsubmit=function(e){
+  e.preventDefault();
+  var code=document.getElementById('actCode').value.trim();
+  if(!checkActCode(code)){document.getElementById('actMsg').textContent='激活码无效，请核对后重试或向管理员索取';return}
+  saveActivation(code);
+  document.getElementById('activate').classList.add('hide');
+  enterApp();toast('设备授权成功');
+};
+if(isActivated()){
+  document.getElementById('activate').classList.add('hide');
+  enterApp();
 }
 </script>
 </body>
