@@ -1,10 +1,12 @@
 #import "ViewController.h"
 #import <WebKit/WebKit.h>
 #import <AVFoundation/AVFoundation.h>
+#import <CoreLocation/CoreLocation.h>
 
-@interface ViewController () <WKScriptMessageHandler, WKNavigationDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate>
+@interface ViewController () <WKScriptMessageHandler, WKNavigationDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate, CLLocationManagerDelegate>
 @property (nonatomic, strong) WKWebView *webView;
 @property (nonatomic, strong) UIImagePickerController *imagePicker;
+@property (nonatomic, strong) CLLocationManager *locationManager;
 @end
 
 @implementation ViewController
@@ -30,6 +32,10 @@
         [self.webView.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor]
     ]];
 
+    self.locationManager = [[CLLocationManager alloc] init];
+    self.locationManager.delegate = self;
+    self.locationManager.desiredAccuracy = kCLLocationAccuracyHundredMeters;
+
     NSURL *url = [[NSBundle mainBundle] URLForResource:@"index" withExtension:@"html"];
     if (url) [self.webView loadFileURL:url allowingReadAccessToURL:[url URLByDeletingLastPathComponent]];
 }
@@ -40,6 +46,7 @@
         "window.Android={saveFile:function(name,b64,mime){try{window.webkit.messageHandlers.iosBridge.postMessage({type:'saveFile',name:name,data:b64,mime:mime||'text/plain'})}catch(e){}}};"
         "window.NativeCamera={takePhoto:function(){try{window.webkit.messageHandlers.iosBridge.postMessage({type:'cameraTake'})}catch(e){window.onNativePhotoError&&window.onNativePhotoError('相机启动失败')}}};"
         "window.NativeDial={dial:function(n){try{window.webkit.messageHandlers.iosBridge.postMessage({type:'dial',number:n||''})}catch(e){}}};"
+        "window.NativeLocation={getLocation:function(){try{window.webkit.messageHandlers.iosBridge.postMessage({type:'locationGet'})}catch(e){window.onNativeLocation&&window.onNativeLocation('{}')}}};"
         "})();";
     [webView evaluateJavaScript:js completionHandler:nil];
 }
@@ -61,6 +68,8 @@
         [self.webView evaluateJavaScript:alert completionHandler:nil];
     } else if ([type isEqualToString:@"cameraTake"]) {
         [self takeNativePhoto];
+    } else if ([type isEqualToString:@"locationGet"]) {
+        [self startLocation];
     } else if ([type isEqualToString:@"dial"]) {
         NSString *number = body[@"number"] ?: @"";
         NSMutableString *digits = [NSMutableString string];
@@ -172,6 +181,71 @@
 - (void)jsPhotoError:(NSString *)msg {
     NSString *js = [NSString stringWithFormat:@"window.onNativePhotoError && window.onNativePhotoError('%@')", [self jsQuote:msg]];
     [self.webView evaluateJavaScript:js completionHandler:nil];
+}
+
+#pragma mark - Native location (照片水印地点)
+
+- (void)startLocation {
+    CLAuthorizationStatus status = [CLLocationManager authorizationStatus];
+    if (status == kCLAuthorizationStatusNotDetermined) {
+        [self.locationManager requestWhenInUseAuthorization];
+        return;
+    }
+    if (status == kCLAuthorizationStatusDenied || status == kCLAuthorizationStatusRestricted) {
+        [self jsLocationJson:@"{}"];
+        return;
+    }
+    [self.locationManager startUpdatingLocation];
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(10 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [weakSelf.locationManager stopUpdatingLocation];
+    });
+}
+
+- (void)locationManager:(CLLocationManager *)manager didUpdateLocations:(NSArray<CLLocation *> *)locations {
+    CLLocation *loc = locations.lastObject;
+    [manager stopUpdatingLocation];
+    if (!loc) { [self jsLocationJson:@"{}"]; return; }
+    double lat = loc.coordinate.latitude, lng = loc.coordinate.longitude;
+    __weak typeof(self) weakSelf = self;
+    CLGeocoder *geocoder = [[CLGeocoder alloc] init];
+    [geocoder reverseGeocodeLocation:loc completionHandler:^(NSArray<CLPlacemark *> * _Nullable marks, NSError * _Nullable error) {
+        NSString *text = @"";
+        CLPlacemark *mark = marks.firstObject;
+        if (mark) {
+            text = mark.name ?: @"";
+            if (text.length == 0) text = mark.locality ?: @"";
+            if (text.length == 0) text = mark.administrativeArea ?: @"";
+            if (text.length == 0 && mark.addressDictionary) {
+                text = [[mark.addressDictionary objectForKey:@"FormattedAddressLines"] firstObject] ?: @"";
+            }
+        }
+        if (text.length == 0) text = [NSString stringWithFormat:@"纬度%.5f，经度%.5f", lat, lng];
+        NSString *json = [NSString stringWithFormat:@"{\"text\":\"%@\",\"latitude\":%.5f,\"longitude\":%.5f}",
+                          [weakSelf jsonEscape:text], lat, lng];
+        [weakSelf jsLocationJson:json];
+    }];
+}
+
+- (void)locationManager:(CLLocationManager *)manager didFailWithError:(NSError *)error {
+    [manager stopUpdatingLocation];
+    [self jsLocationJson:@"{}"];
+}
+
+- (void)jsLocationJson:(NSString *)json {
+    if (!json || json.length == 0) json = @"{}";
+    NSString *js = [NSString stringWithFormat:@"window.onNativeLocation && window.onNativeLocation(%@)", json];
+    [self.webView evaluateJavaScript:js completionHandler:nil];
+}
+
+- (NSString *)jsonEscape:(NSString *)text {
+    NSString *s = text ?: @"";
+    s = [s stringByReplacingOccurrencesOfString:@"\\" withString:@"\\\\"];
+    s = [s stringByReplacingOccurrencesOfString:@"\"" withString:@"\\\""];
+    s = [s stringByReplacingOccurrencesOfString:@"\n" withString:@"\\n"];
+    s = [s stringByReplacingOccurrencesOfString:@"\r" withString:@"\\r"];
+    s = [s stringByReplacingOccurrencesOfString:@"\t" withString:@"\\t"];
+    return s;
 }
 
 @end

@@ -271,6 +271,13 @@ a{color:inherit;text-decoration:none}
 .photos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .photos .ph{position:relative;aspect-ratio:1/1;border-radius:12px;overflow:hidden;background:var(--bg)}
 .photos .ph img{width:100%;height:100%;object-fit:cover;display:block}
+.photos .ph .cap{position:absolute;left:0;right:0;bottom:0;padding:4px 5px;font-size:9.5px;color:#fff;
+  background:linear-gradient(transparent,rgba(0,0,0,.65));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.photos .ph .wm{position:absolute;left:5px;top:5px;font-size:9px;padding:2px 5px;border-radius:6px;background:rgba(0,0,0,.5);color:#fff}
+.albums-head{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.albums-head .actbtn{flex:1;min-width:120px}
+.wm-opt{display:flex;align-items:center;gap:7px;padding:9px 10px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;font-size:13px}
+.wm-opt input{width:17px;height:17px;accent-color:var(--primary)}
 .photos .ph .del{position:absolute;top:5px;right:5px;width:26px;height:26px;border-radius:50%;
   background:rgba(0,0,0,.58);color:#fff;font-size:15px;line-height:26px;text-align:center}
 .recbox{background:linear-gradient(135deg,#f0f7ff,#fff);border:1px solid #cfe2f5;border-radius:14px;
@@ -649,6 +656,36 @@ function ageFromId(id){
   if(n.getMonth()+1<m||(n.getMonth()+1===m&&n.getDate()<d))a--;
   return a>0&&a<120?a:0;
 }
+/* 年龄精确到“几岁几月”：身份证生日推算，村民信息列表/详情/表单统一显示 */
+function ageYmFromId(id){
+  var v=String(id||'').trim();if(!/^\d{17}[\dXx]$/.test(v))return null;
+  var b=v.slice(6,14),y=+b.slice(0,4),m=+b.slice(4,6),d=+b.slice(6,8),n=new Date();
+  if(!y||y<1900||m<1||m>12||d<1||d>31)return null;
+  var years=n.getFullYear()-y,months=(n.getMonth()+1)-m;
+  if(n.getDate()<d)months--;
+  if(months<0){years--;months+=12}
+  if(years<0||years>119)return null;
+  return {y:years,m:months};
+}
+function ageTextFromId(id){
+  var a=ageYmFromId(id);return a?(a.y+'岁'+a.m+'月'):'';
+}
+function ageTextFromBirth(b){
+  var m=String(b||'').match(/^(\d{4})[-/](\d{1,2})(?:[-/](\d{1,2}))?/);
+  if(!m)return '';
+  var n=new Date(),y=parseInt(m[1],10),mo=parseInt(m[2],10),d=parseInt(m[3]||'1',10);
+  var years=n.getFullYear()-y,months=(n.getMonth()+1)-mo;
+  if(m[3]&&n.getDate()<d)months--;
+  if(months<0){years--;months+=12}
+  return (years>=0&&years<120)?(years+'岁'+months+'月'):'';
+}
+function villagerAgeText(v){
+  if(!v)return '';
+  var id=String(v.idCard||'').trim();
+  if(/^\d{17}[\dXx]$/.test(id))return ageTextFromId(id);
+  if(v.birthday)return ageTextFromBirth(v.birthday);
+  var a=parseFloat(v.age);return isFinite(a)?(Math.floor(a)+'岁'):'';
+}
 function genderFromId(id){
   var v=String(id||'').trim();if(!/^\d{17}[\dXx]$/.test(v))return '';
   return (parseInt(v.charAt(16),10)%2)?'男':'女';
@@ -670,9 +707,9 @@ var PROVINCE_CODE={'11':'北京','12':'天津','13':'河北','14':'山西','15':
  '31':'上海','32':'江苏','33':'浙江','34':'安徽','35':'福建','36':'江西','37':'山东','41':'河南','42':'湖北','43':'湖南',
  '44':'广东','45':'广西','46':'海南','50':'重庆','51':'四川','52':'贵州','53':'云南','54':'西藏','61':'陕西','62':'甘肃',
  '63':'青海','64':'宁夏','65':'新疆','71':'台湾','81':'香港','82':'澳门'};
-/* 本省 / 本级市：可在“我的-村情设置”中修改，默认贵州省 / 贵阳市 */
-function homeProvince(){return DB.get('homeProvince','贵州省')||'贵州省'}
-function homeCity(){return DB.get('homeCity','贵阳市')||'贵阳市'}
+/* 本省 / 本级市：可在外出务工统计卡片中设置，默认云南省 / 宣威市 */
+function homeProvince(){return DB.get('homeProvince','云南省')||'云南省'}
+function homeCity(){return DB.get('homeCity','宣威市')||'宣威市'}
 function provinceFromId(id){
   var v=String(id||'').trim(),code=v.slice(0,2);
   var short=PROVINCE_CODE[code];if(!short)return '';
@@ -796,7 +833,10 @@ function forceDeriveStoreFields(store,o){
   if(!genderFromId(id))return o;
   if(keys.gender)o.gender=genderFromId(id);
   if(keys.birthday)o.birthday=birthdayFromId(id);
-  if(keys.age){var a=ageFromId(id);if(a)o.age=String(a)}
+  if(keys.age){
+    if(baseStore(store)==='villagers'){var t=ageTextFromId(id);if(t)o.age=t}
+    else{var a=ageFromId(id);if(a)o.age=String(a)}
+  }
   return o;
 }
 
@@ -901,7 +941,7 @@ var FIELD_MAP={
     {k:'remark',l:'备注',t:'textarea',full:1}],
   rainPlan:[{k:'year',l:'年度',t:'text'},{k:'name',l:'姓名',t:'text',req:1},{k:'idCard',l:'身份证号',t:'idcard'},
     {k:'enrollDate',l:'入学时间',t:'date'},{k:'graduateDate',l:'毕业时间',t:'date'},
-    {k:'semester',l:'学期',t:'select',o:['春季','秋季']},{k:'education',l:'学历',t:'select',o:['小学','初中','高中','中专','大专','本科','研究生']},
+    {k:'semester',l:'学期',t:'select',o:['春季','秋季']},{k:'education',l:'学历',t:'select',o:['大专/专科','中专','职高']},
     {k:'school',l:'学校',t:'text'},{k:'major',l:'专业',t:'text'},{k:'subsidyAmount',l:'补贴金额',t:'number'},
     {k:'remark',l:'备注',t:'textarea',full:1}],
   publicWelfare:[{k:'name',l:'姓名',t:'text',req:1},{k:'groupName',l:'村组',t:'text'},{k:'idCard',l:'身份证号',t:'idcard'},{k:'postType',l:'岗位类型',t:'select',o:['保洁员','护林员']},
@@ -1006,7 +1046,7 @@ var MODULE_TABS={
   villagerInfo:[{l:'村民信息',s:'villagers'},{l:'死亡报表',s:'death'}],
   partyManagement:[{l:'正式党员',s:'partyMember'},{l:'党员发展登记',s:'partyDevelop'}],
   civilSupport:[{l:'收入核算',s:'incomeCalc'},{l:'低保',s:'__civil_low'},{l:'特困',s:'__civil_special'},{l:'低保边缘家庭',s:'__civil_margin'},{l:'残疾人信息',s:'disability'},
-    {l:'留守妇女',s:'leftWomen'},{l:'留守儿童',s:'leftChildren'},{l:'留守老人',s:'leftElderly'},{l:'残疾人双项补贴',s:'disabilitySubsidy'},
+    {l:'残疾人双项补贴',s:'disabilitySubsidy'},{l:'留守妇女',s:'leftWomen'},{l:'留守儿童',s:'leftChildren'},{l:'留守老人',s:'leftElderly'},
     {l:'临时救助',s:'__rescueHome'}],
   socialSecurity:[{l:'养老保险',s:'socialLedger'},{l:'养老保险补贴',s:'pensionSubsidy'},{l:'城乡医保',s:'medicalLedger'}],
   migrantWork:[{l:'外出务工',s:'migrant'},{l:'返乡回流台账',s:'returnLedger'}],
@@ -1034,6 +1074,10 @@ var FIELD_FOR={
   blendedFamily:FIELD_MAP.blendedFamily, communityCorrection:FIELD_MAP.communityCorrection,
   microCredit:FIELD_MAP.microCredit, rainPlan:FIELD_MAP.rainPlan
 };
+/* 村民信息年龄字段：按身份证自动派生为“几岁几月”，仅此处使用文本展示 */
+FIELD_FOR.villagers=V_FIELDS.map(function(f){
+  return f.k==='age'?{k:'age',l:'年龄',t:'text',ro:1}:f;
+});
 /* 民政帮扶：低保 / 特困 / 低保边缘家庭 独立字段 */
 var CIVIL_COMMON=[
   {k:'groupName',l:'村组',t:'text'},{k:'idCard',l:'身份证号',t:'idcard'},
@@ -1521,7 +1565,16 @@ function searchBar(id,ph,val){
   return '<div class="searchbar">'+ic('search')+'<input id="'+id+'" placeholder="'+ph+'" value="'+esc(val||'')+'">'+
     '<button class="sclear" data-clear="'+id+'" aria-label="关闭查询">×</button></div>';
 }
-/* 人居环境：岗位类型 / 村组筛选 */
+/* 人居环境：岗位人数统计 + 岗位类型 / 村组筛选 */
+function publicWelfareSummary(){
+  var arr=D.publicWelfare||[],posts=['保洁员','护林员'];
+  var rows=posts.map(function(p){
+    var m=arr.filter(function(v){return String(v.postType||'')===p});
+    var hs={};m.forEach(function(v){var k=v.idCard||v.name||v.id;if(k)hs[k]=1});
+    return '<div class="drow"><span class="k">'+p+'</span><span class="v">'+m.length+' 人 · '+Object.keys(hs).length+' 户</span></div>';
+  }).join('');
+  return '<div class="detail" style="margin-bottom:11px"><div class="grp"><h4>'+ic('users')+' 公益岗统计</h4>'+rows+'</div></div>';
+}
 function publicWelfareFilterBar(){
   var posts=['保洁员','护林员'];
   var groups=groupNames();
@@ -1764,7 +1817,8 @@ function drawVillagerList(group,kw){
     return '<div class="card" data-vid="'+v.id+'"><div class="h">'+
       '<div class="av" style="background:'+g+'22;color:'+g+'">'+esc((v.name||'?').slice(0,1))+'</div>'+
       '<div class="nm"><b>'+esc(v.name)+'</b> <span style="font-size:11px;color:var(--sub)">'+esc(v.gender||'')+'</span>'+
-      '<div class="meta">'+esc(v.groupName||'')+(v.phone?' · '+telLink(v.phone):'')+'</div></div>'+
+      '<div class="meta">'+esc(v.groupName||'')+(v.phone?' · '+telLink(v.phone):'')+
+      (villagerAgeText(v)?' · '+esc(villagerAgeText(v)):'')+'</div></div>'+
       '<span class="arrow">'+ic('arrow')+'</span></div>'+
       (tags.length?'<div style="display:flex;gap:5px;margin-top:9px">'+tags.join('')+'</div>':'')+'</div>';
   }).join(''):'<div class="empty">'+ic('empty')+'未找到村民</div>';
@@ -2011,10 +2065,13 @@ function renderModule(){
         (inYear?(moduleYear?'返回年度列表':'返回列表'):'按年度统计')+'</button>'+
         (inYear&&moduleYear?'<span class="pill b">'+esc(moduleYear)+'</span>':'');
     }
+    if(curStore==='migrant'){
+      html+='<button class="actbtn" id="btnMigrantExp" style="flex:1">'+ic('export')+' 导出明细</button>';
+    }
     html+='</div>';
   }
   if(curStore==='villagers')html+='<div class="actbar"><button class="actbtn" id="btnModuleWholeHousehold">'+ic('users')+' 查看整户</button></div>';
-  if(curStore==='publicWelfare')html+=publicWelfareFilterBar();
+  if(curStore==='publicWelfare')html+=publicWelfareSummary()+publicWelfareFilterBar();
   else html+=storeFilterBar(curStore);
   if(curStore==='villagers')html+=villagerFilterBar();
   html+=searchBar('mSearch','搜索记录','');
@@ -2033,11 +2090,9 @@ function renderModule(){
   if(document.getElementById('btnPensionWarn'))document.getElementById('btnPensionWarn').onclick=checkPensionWarning;
   if(document.getElementById('btnCivilStatExp'))document.getElementById('btnCivilStatExp').onclick=function(){exportCivilStat(curStore)};
   if(document.getElementById('btnPovertyLinkExp'))document.getElementById('btnPovertyLinkExp').onclick=function(){exportPovertyLink(curStore)};
-  if(document.getElementById('btnLocHomeProv')||document.getElementById('btnLocHomeCity')){
-    document.getElementById('btnLocHomeProv').onclick=function(){editHomeRegion('province')};
-    document.getElementById('btnLocHomeCity').onclick=function(){editHomeRegion('city')};
-    document.getElementById('btnMigrantExp').onclick=exportMigrantStats;
-  }
+  if(document.getElementById('btnLocHomeProv'))document.getElementById('btnLocHomeProv').onclick=function(){editHomeRegion('province')};
+  if(document.getElementById('btnLocHomeCity'))document.getElementById('btnLocHomeCity').onclick=function(){editHomeRegion('city')};
+  if(document.getElementById('btnMigrantExp'))document.getElementById('btnMigrantExp').onclick=exportMigrantStats;
   var gb=document.getElementById('btnGroupView');
   if(gb)gb.onclick=function(){
     var inGrp=(groupViewStore===curStore);
@@ -2160,6 +2215,15 @@ function dibaoIdSet(cat){
   });
   return set;
 }
+/* 享受特困的身份证集合：与低保同样按身份证号比对 */
+function tekunIdSet(){
+  var set={};
+  (D.civil||[]).forEach(function(v){
+    if(civilCatOf(v)!=='特困')return;
+    [v.memberIdCard,v.idCard].forEach(function(id){id=normalizedId(id);if(/^\d{17}[\dX]$/.test(id))set[id]=1});
+  });
+  return set;
+}
 /* 身份证 → 户号（联动村民信息） */
 function idToHouseholdKey(id){
   id=normalizedId(id);
@@ -2200,13 +2264,30 @@ function tekunStats(){
 }
 /* 残疾人信息统计：各等级 + 是否享受低保（身份证比对低保） */
 function disabilityStats(){
-  var all=D.disability||[],low=dibaoIdSet(null);
-  var out={total:statHuRen(all),low:statHuRen(all.filter(function(v){return low[normalizedId(v.idCard)]}))};
+  var all=D.disability||[],low=dibaoIdSet(null),tekun=tekunIdSet();
+  var out={total:statHuRen(all),
+    low:statHuRen(all.filter(function(v){return low[normalizedId(v.idCard)]})),
+    tekun:statHuRen(all.filter(function(v){return tekun[normalizedId(v.idCard)]}))};
   ['一级','二级','三级','四级'].forEach(function(lv){
     var arr=all.filter(function(v){return String(v.disabilityLevel||'').indexOf(lv)>=0});
-    out[lv]={total:statHuRen(arr),low:statHuRen(arr.filter(function(v){return low[normalizedId(v.idCard)]}))};
+    out[lv]={total:statHuRen(arr),
+      low:statHuRen(arr.filter(function(v){return low[normalizedId(v.idCard)]})),
+      tekun:statHuRen(arr.filter(function(v){return tekun[normalizedId(v.idCard)]}))};
   });
   return out;
+}
+/* 残疾等级 → 低保类别 / 特困 / 户号：供统计卡片与导出共用 */
+function disabilityLowCat(id){
+  var key=normalizedId(id),cat='';
+  ['低保A类','低保B类','低保C类'].forEach(function(c){
+    if(dibaoIdSet(c)[key])cat=c;
+  });
+  return cat;
+}
+function disabilityHousehold(id){
+  var key=normalizedId(id);
+  var v=(D.villagers||[]).filter(function(x){return normalizedId(x.idCard)===key})[0];
+  return v?(v.householdCode||v.householder||''):'';
 }
 /* 脱贫人口/监测对象 与低保联动：各类别享受低保情况 */
 function povertyLinkDibaoStats(store){
@@ -2221,6 +2302,7 @@ function povertyLinkDibaoStats(store){
   return out;
 }
 function statRow(label,s){return '<div class="drow"><span class="k">'+label+'</span><span class="v">'+s.hu+' 户 '+s.ren+' 人</span></div>'}
+function statRow2(label,a,b){return '<div class="drow"><span class="k">'+label+'</span><span class="v">'+a.hu+' 户 '+a.ren+' 人 · 享受低保 '+b.hu+' 户 '+b.ren+' 人</span></div>'}
 function civilSummary(store){
   var list=getStoreList(store),rows='',expId='btnCivilStatExp';
   if(store==='__civil_low'){
@@ -2233,11 +2315,12 @@ function civilSummary(store){
       statRow('具备生活自理能力',t.selfCare)+statRow('部分丧失生活自理能力',t.partial)+statRow('完全丧失生活自理能力',t.full);
   }else if(store==='disability'){
     var d=disabilityStats();
-    rows=statRow('合计',d.total)+statRow('一级残疾',d['一级'].total)+statRow('二级残疾',d['二级'].total)+
-      statRow('三级残疾',d['三级'].total)+statRow('四级残疾',d['四级'].total)+
-      '<div class="drow"><span class="k">其中享受低保</span><span class="v">'+d.low.hu+' 户 '+d.low.ren+' 人</span></div>'+
-      statRow('一级残疾·享受低保',d['一级'].low)+statRow('二级残疾·享受低保',d['二级'].low)+
-      statRow('三级残疾·享受低保',d['三级'].low)+statRow('四级残疾·享受低保',d['四级'].low);
+    rows=statRow('残疾人合计',d.total)+
+      statRow2('一级残疾 / 享受低保',d['一级'].total,d['一级'].low)+
+      statRow2('二级残疾 / 享受低保',d['二级'].total,d['二级'].low)+
+      statRow2('三级残疾 / 享受低保',d['三级'].total,d['三级'].low)+
+      statRow2('四级残疾 / 享受低保',d['四级'].total,d['四级'].low)+
+      statRow('享受低保合计',d.low)+statRow('享受特困',d.tekun);
   }else{
     var hus={};list.forEach(function(v){var k=v.householder||v.householdCode||v.name;if(k)hus[k]=1});
     var label=store==='__civil_margin'?'低保边缘家庭':'民政帮扶';
@@ -2264,11 +2347,25 @@ function exportCivilStat(store){
       rows.push([v.supportMode||'',v.subCategory||'',v.name||'',v.idCard||'',v.groupName||'']);
     });
   }else if(store==='disability'){
-    name='残疾人信息统计';rows=[['残疾等级','残疾类别','姓名','身份证号','是否享受低保','村组']];
-    var low=dibaoIdSet(null);
+    name='残疾人信息统计';
+    rows=[['残疾等级','残疾类别','姓名','身份证号','户号','村组','是否享受低保','低保类别','是否享受特困']];
+    var low=dibaoIdSet(null),tekun=tekunIdSet();
     (D.disability||[]).forEach(function(v){
-      rows.push([v.disabilityLevel||'',v.disabilityType||'',v.name||'',v.idCard||'',low[normalizedId(v.idCard)]?'是':'否',v.groupName||'']);
+      var id=v.idCard;
+      rows.push([v.disabilityLevel||'',v.disabilityType||'',v.name||'',id||'',disabilityHousehold(id),v.groupName||'',
+        low[normalizedId(id)]?'是':'否',disabilityLowCat(id),tekun[normalizedId(id)]?'是':'否']);
     });
+    var d=disabilityStats();
+    rows.push([]);
+    rows.push(['统计汇总']);
+    rows.push(['项目','户数','人数']);
+    rows.push(['残疾人合计',d.total.hu,d.total.ren]);
+    ['一级','二级','三级','四级'].forEach(function(lv){
+      rows.push([lv+'残疾',d[lv].total.hu,d[lv].total.ren]);
+      rows.push([lv+'残疾·享受低保',d[lv].low.hu,d[lv].low.ren]);
+    });
+    rows.push(['享受低保合计',d.low.hu,d.low.ren]);
+    rows.push(['享受特困',d.tekun.hu,d.tekun.ren]);
   }else{toast('该模块暂无统计导出');return}
   downloadText(toCSV(rows),name+'_'+todayStr()+'.csv','text/csv;charset=utf-8');
   toast('已导出'+name+'明细');
@@ -2380,14 +2477,18 @@ var curAlbumId=null;
 function renderPhotoAlbums(){
   curTopActOverride=null;
   showPage('p-module');
-  setTop('照片记录','按会议/活动归集照片',{back:true,actIcon:'plus'});
-  document.getElementById('fab').style.display='flex';
-  document.getElementById('fab').onclick=function(){openForm('photoAlbums',null)};
-  var html=searchBar('alSearch','搜索相册名称','')+
+  var albums=D.photoAlbums||[],photoTotal=0;
+  albums.forEach(function(a){photoTotal+=(a.photos||[]).length});
+  setTop('照片记录','共 '+albums.length+' 个相册 · '+photoTotal+' 张照片',{back:true,act:false});
+  document.getElementById('fab').style.display='none';
+  var html='<div class="albums-head">'+
+      '<button class="actbtn" id="alNew">'+ic('plus')+' 新建相册</button>'+
+      '<button class="actbtn" id="alWm">'+ic('edit')+' 水印设置</button></div>'+
+    searchBar('alSearch','搜索相册名称','')+
     '<div class="list" id="alList"></div>';
   document.getElementById('p-module').innerHTML=html;
   var draw=function(kw){
-    var arr=(D.photoAlbums||[]).filter(function(a){return !kw||String(a.name||'').indexOf(kw)>=0});
+    var arr=albums.filter(function(a){return !kw||String(a.name||'').indexOf(kw)>=0});
     document.getElementById('alList').innerHTML=arr.length?arr.map(function(a){
       var ps=a.photos||[];
       var cover=ps.length?'<img src="'+ps[0].data+'" alt="">':ic('camera');
@@ -2396,13 +2497,15 @@ function renderPhotoAlbums(){
         '<div class="meta">'+esc([a.category,a.eventDate,a.location].filter(Boolean).join(' · '))+'</div></div>'+
         '<span class="arrow">'+ic('arrow')+'</span></div>'+
         '<div style="margin-top:9px;font-size:11.5px;color:var(--sub)">共 '+ps.length+' 张照片</div></div>';
-    }).join(''):'<div class="empty">'+ic('empty')+'暂无相册，点击右下角 + 新建</div>';
+    }).join(''):'<div class="empty">'+ic('empty')+'暂无相册，点击上方「新建相册」</div>';
     document.querySelectorAll('#alList .card').forEach(function(c){c.onclick=function(){openAlbum(c.dataset.aid)}});
   };
   draw('');
   document.getElementById('alSearch').oninput=function(){draw(this.value)};
+  document.getElementById('alNew').onclick=function(){openForm('photoAlbums',null)};
+  document.getElementById('alWm').onclick=function(){openPhotoWmSheet(renderPhotoAlbums)};
 }
-/* 相册页右下角/右上角的添加菜单：现场拍照 / 从相册添加照片 */
+/* 右下角➕：现场拍照 / 从相册添加照片（右上角➕已移除） */
 function showPhotoAddSheet(){
   document.getElementById('sheet').innerHTML='<h3>添加照片</h3>'+
     '<button class="btn-edit" style="width:100%;padding:12px;border-radius:10px;margin-bottom:9px" id="paTake">'+ic('camera')+' 现场拍照（带水印）</button>'+
@@ -2422,18 +2525,20 @@ function openAlbum(id){
   var a=(D.photoAlbums||[]).find(function(x){return String(x.id)===String(id)});
   if(!a){toast('相册不存在');return}
   curAlbumId=id;
-  curTopActOverride=showPhotoAddSheet;
+  curTopActOverride=null;
   var ps=a.photos||[];
-  setTop(a.name||'相册','共 '+ps.length+' 张照片',{back:true,act:false});
-  var html='<div class="actbar"><button class="actbtn" id="alTake">'+ic('camera')+' 现场拍照</button></div>'+
-    '<div class="actbar"><button class="actbtn" id="alPick">'+ic('plus')+' 从相册添加照片（可多选）</button></div>'+
+  setTop(a.name||'相册','共 '+ps.length+' 张照片 · 右下角＋添加',{back:true,act:false});
+  var html='<div class="albums-head">'+
+      '<button class="actbtn" id="alWm">'+ic('edit')+' 水印设置</button></div>'+
     '<div class="btnrow"><button class="btn-edit" id="alEdit">'+ic('edit')+' 编辑相册</button>'+
     '<button class="btn-del" id="alDel">'+ic('trash')+' 删除相册</button></div>'+
     '<div class="photos" id="phGrid">'+ps.map(function(p){
       return '<div class="ph" data-src="'+p.data+'"><img src="'+p.data+'" alt="照片">'+
+        (p.watermarked?'<span class="wm">水印</span>':'')+
+        '<div class="cap">'+esc(String(p.time||'').replace(' ',' '))+'</div>'+
         '<button class="del" data-pid="'+p.id+'">×</button></div>';
     }).join('')+'</div>'+
-    (ps.length?'':'<div class="empty">'+ic('empty')+'还没有照片，点击上方按钮添加</div>')+
+    (ps.length?'':'<div class="empty">'+ic('empty')+'还没有照片，点击右下角＋添加</div>')+
     '<input type="file" id="alTakeFile" accept="image/*" capture="environment" style="display:none">'+
     '<input type="file" id="alPickFile" accept="image/*" multiple style="display:none">';
   showPage('p-module');
@@ -2441,15 +2546,9 @@ function openAlbum(id){
   document.getElementById('fab').style.display='flex';
   document.getElementById('fab').innerHTML=ic('plus');
   document.getElementById('fab').onclick=showPhotoAddSheet;
-  document.getElementById('alTake').onclick=function(){
-    if(window.NativeCamera&&typeof window.NativeCamera.takePhoto==='function'){
-      try{window.NativeCamera.takePhoto();toast('正在打开相机…');return}catch(e){}
-    }
-    var tf=document.getElementById('alTakeFile');if(tf)tf.click();else toast('当前环境不支持拍照');
-  };
-  document.getElementById('alPick').onclick=function(){document.getElementById('alPickFile').click()};
-  document.getElementById('alTakeFile').onchange=function(){addPhotosToAlbum(this.files);this.value=''};
-  document.getElementById('alPickFile').onchange=function(){addPhotosToAlbum(this.files);this.value=''};
+  document.getElementById('alWm').onclick=function(){openPhotoWmSheet(function(){openAlbum(id)})};
+  document.getElementById('alTakeFile').onchange=function(){addPhotosToAlbum(this.files,true);this.value=''};
+  document.getElementById('alPickFile').onchange=function(){addPhotosToAlbum(this.files,false);this.value=''};
   document.getElementById('alEdit').onclick=function(){openForm('photoAlbums',id)};
   document.getElementById('alDel').onclick=function(){
     confirmSheet('删除相册','将删除相册及其中的全部照片，确定继续？',function(){
@@ -2472,14 +2571,97 @@ function openAlbum(id){
     document.getElementById('phClose').onclick=closeSheet;
   }});
 }
-/* 给照片叠加水印：地点（定位）+ 日期 + 时间 */
-function watermarkText(){
+/* 给照片叠加水印：地点（定位）+ 日期 + 时间，内容可编辑、项目可勾选，默认三项全选 */
+var PHOTO_WM_KEY='photoWatermark';
+function photoWmCfg(){
+  var d={location:true,date:true,time:true,text:''};
+  var c=null;try{c=DB.get(PHOTO_WM_KEY,null)}catch(e){}
+  if(c&&typeof c==='object'){
+    ['location','date','time'].forEach(function(k){if(typeof c[k]==='boolean')d[k]=c[k]});
+    d.text=String(c.text||'');
+  }
+  return d;
+}
+function savePhotoWmCfg(c){try{DB.set(PHOTO_WM_KEY,c)}catch(e){}}
+function photoLocationText(){
+  var cfg=photoWmCfg();
+  if(cfg.text)return cfg.text;
   var a=(D.photoAlbums||[]).find(function(x){return String(x.id)===String(curAlbumId)});
-  var loc=(a&&a.location)?String(a.location):'';
+  return (a&&a.location)?String(a.location):'';
+}
+function watermarkText(){
+  var cfg=photoWmCfg(),parts=[];
+  if(cfg.location){var loc=photoLocationText();if(loc)parts.push('地点：'+loc)}
   var d=new Date();
-  var date=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-  var time=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
-  return [loc?('地点：'+loc):'',date,time].filter(Boolean).join('  ');
+  if(cfg.date)parts.push(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'));
+  if(cfg.time)parts.push(String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'));
+  return parts.join('  ');
+}
+/* 自动调取手机定位：优先原生定位桥，降级 HTML5 定位；结果可继续编辑 */
+function locateForWatermark(cb){
+  var done=false;
+  function finish(obj){
+    if(done)return;done=true;
+    var text='';
+    try{
+      if(typeof obj==='string')obj=JSON.parse(obj);
+      if(obj){
+        text=String(obj.text||obj.address||'');
+        if(!text&&obj.latitude!=null&&obj.longitude!=null){
+          text=Number(obj.latitude).toFixed(5)+'，'+Number(obj.longitude).toFixed(5);
+        }
+      }
+    }catch(e){}
+    if(text){
+      var cfg=photoWmCfg();cfg.text=text;cfg.location=true;savePhotoWmCfg(cfg);
+      if(cb)cb(text);
+    }else if(cb)cb('');
+  }
+  window.onNativeLocation=finish;
+  if(window.NativeLocation&&typeof window.NativeLocation.getLocation==='function'){
+    try{window.NativeLocation.getLocation();setTimeout(function(){finish('')},12000);return}catch(e){}
+  }
+  if(typeof navigator!=='undefined'&&navigator.geolocation&&navigator.geolocation.getCurrentPosition){
+    try{
+      navigator.geolocation.getCurrentPosition(function(pos){
+        finish({latitude:pos.coords.latitude,longitude:pos.coords.longitude});
+      },function(){finish('')},{enableHighAccuracy:false,timeout:8000,maximumAge:600000});
+      setTimeout(function(){finish('')},11000);return;
+    }catch(e){}
+  }
+  finish('');
+}
+function openPhotoWmSheet(afterSave){
+  var cfg=photoWmCfg();
+  document.getElementById('sheet').innerHTML='<h3>照片水印设置</h3>'+
+    '<div class="fld"><label>地点（可编辑，留空则取相册地点）</label>'+
+      '<input id="wmText" placeholder="点下方按钮自动定位，或手动输入地点" value="'+esc(cfg.text)+'"></div>'+
+    '<div class="wm-opt"><input type="checkbox" id="wmLoc"'+(cfg.location?' checked':'')+'><label for="wmLoc">地点（定位）</label></div>'+
+    '<div class="wm-opt"><input type="checkbox" id="wmDate"'+(cfg.date?' checked':'')+'><label for="wmDate">日期</label></div>'+
+    '<div class="wm-opt"><input type="checkbox" id="wmTime"'+(cfg.time?' checked':'')+'><label for="wmTime">时间</label></div>'+
+    '<button class="actbtn" style="width:100%;padding:11px;border-radius:10px;margin-bottom:9px" id="wmLocate">'+ic('search')+' 自动获取当前位置</button>'+
+    '<button class="btn-edit" style="width:100%;padding:12px;border-radius:10px" id="wmSave">保存设置</button>';
+  document.getElementById('mask').classList.add('show');
+  document.getElementById('sheet').classList.add('show');
+  document.getElementById('wmLocate').onclick=function(){
+    toast('正在获取当前位置…');
+    locateForWatermark(function(text){
+      var el=document.getElementById('wmText');
+      if(el){el.value=text||photoLocationText();el.focus()}
+      if(text)toast('已获取当前位置，可继续编辑');
+      else toast('未获取到定位，请手动填写地点');
+    });
+  };
+  document.getElementById('wmSave').onclick=function(){
+    savePhotoWmCfg({location:document.getElementById('wmLoc').checked,
+      date:document.getElementById('wmDate').checked,time:document.getElementById('wmTime').checked,
+      text:document.getElementById('wmText').value.trim()});
+    closeSheet();toast('水印设置已保存');if(afterSave)afterSave();
+  };
+  /* 首次进入且未填地点时自动尝试定位 */
+  if(!cfg.text)setTimeout(function(){locateForWatermark(function(text){
+    var el=document.getElementById('wmText');if(el&&text&&!el.value)el.value=text;
+  })},120);
 }
 function addWatermark(dataUrl,cb){
   var img=new Image();
@@ -2521,7 +2703,7 @@ function compressImage(file,cb,maxPx){
   };
   r.onerror=function(){cb(null)};r.readAsDataURL(file);
 }
-function addPhotosToAlbum(files){
+function addPhotosToAlbum(files,withWatermark){
   files=files||[];if(!files.length)return;
   var a=(D.photoAlbums||[]).find(function(x){return String(x.id)===String(curAlbumId)});
   if(!a)return;
@@ -2530,14 +2712,18 @@ function addPhotosToAlbum(files){
   Array.prototype.forEach.call(files,function(f){
     if(!/^image\//.test(f.type)){if(!--left)finish();return}
     compressImage(f,function(d){
-      if(d){a.photos.push({id:uid()+Math.floor(Math.random()*100000),data:d,
-        time:new Date().toLocaleString('zh-CN')});added++}
-      if(!--left)finish();
+      if(!d){if(!--left)finish();return}
+      var push=function(data){
+        a.photos.push({id:uid()+Math.floor(Math.random()*100000),data:data,
+          time:new Date().toLocaleString('zh-CN'),watermarked:!!withWatermark});
+        added++;if(!--left)finish();
+      };
+      if(withWatermark)addWatermark(d,push);else push(d);
     });
   });
   function finish(){
     try{save('photoAlbums')}catch(e){toast('手机存储空间不足，请减少照片数量');return}
-    toast('已添加 '+added+' 张照片');openAlbum(curAlbumId);
+    toast('已添加 '+added+' 张照片'+(withWatermark?'（含水印）':''));openAlbum(curAlbumId);
   }
 }
 /* 原生相机回调：安卓/iOS 拍照后直接把压缩好的 JPEG dataURL 写回当前相册 */
@@ -2862,29 +3048,90 @@ function migrantRegionOf(v){
   if(city&&city===hc)return 'inCity'; // 市内
   return 'inProvince'; // 省内（未填市）
 }
+/* 整户外出务工：用身份证号比对村民信息中的家庭成员与家庭人口数 */
+function migrantWholeHouseholds(list){
+  var arr=list||D.migrant||[];
+  var villagerGroups={},dead=deadIdMap();
+  (D.villagers||[]).forEach(function(v){
+    if(dead[normDeathId(v.idCard)])return;
+    var k=familyKeyOf(v);(villagerGroups[k]=villagerGroups[k]||[]).push(v);
+  });
+  var migrantByHousehold={};
+  arr.forEach(function(v){
+    var k=migrantHouseholdKeyOf(v);(migrantByHousehold[k]=migrantByHousehold[k]||[]).push(v);
+  });
+  var wholeKeys={},wholeList=[];
+  Object.keys(villagerGroups).forEach(function(k){
+    var vs=villagerGroups[k],ms=migrantByHousehold[k]||[];
+    if(!ms.length)return;
+    var mids={};ms.forEach(function(v){var id=normalizedId(v.idCard);if(id)mids[id]=1});
+    var expected=0;
+    vs.forEach(function(v){
+      var n=parseInt(v.familyPopulation,10);
+      expected=Math.max(expected,isFinite(n)&&n>0?n:1);
+    });
+    if(!expected)expected=vs.length;
+    /* 户内每个在册成员都能在务工名单中按身份证号找到，且匹配人数不低于家庭人口数，才算整户外出 */
+    var all=vs.every(function(v){return mids[normalizedId(v.idCard)]});
+    if(all&&Object.keys(mids).length>=expected){wholeKeys[k]=1;wholeList=wholeList.concat(ms)}
+  });
+  return {keys:wholeKeys,list:wholeList};
+}
 function migrantStats(list){
+  var all=list||D.migrant||[];
   var groups={out:[],inProvince:[],inCityOut:[],inCity:[]};
-  (list||D.migrant||[]).forEach(function(v){var r=migrantRegionOf(v);groups[r].push(v)});
+  all.forEach(function(v){var r=migrantRegionOf(v);groups[r].push(v)});
   function pack(arr){
     var hs={};arr.forEach(function(v){hs[migrantHouseholdKeyOf(v)]=1});
     return {ren:arr.length,hu:Object.keys(hs).length,list:arr};
   }
-  return {out:pack(groups.out),inProvince:pack(groups.inProvince),inCityOut:pack(groups.inCityOut),inCity:pack(groups.inCity)};
+  var whole=migrantWholeHouseholds(all);
+  return {total:pack(all),whole:pack(whole.list),wholeKeys:whole.keys,
+    out:pack(groups.out),inProvince:pack(groups.inProvince),inCityOut:pack(groups.inCityOut),inCity:pack(groups.inCity)};
 }
 function migrantSummary(){
   var st=migrantStats();
   function row(label,r){return '<div class="drow"><span class="k">'+label+'</span><span class="v">'+r.hu+' 户 '+r.ren+' 人</span></div>'}
   return '<div class="detail" style="margin-bottom:11px"><div class="grp"><h4>'+ic('plane')+' 外出务工统计</h4>'+
-    row('省外务工',st.out)+row('省内务工',st.inProvince)+row('省内市外务工',st.inCityOut)+row('市内务工',st.inCity)+
-    '<div style="display:flex;gap:8px;margin-top:9px;flex-wrap:wrap">'+
-    '<button class="actbtn" id="btnLocHomeProv">定位：本省（'+esc(homeProvince())+'）</button>'+
-    '<button class="actbtn" id="btnLocHomeCity">定位：本级市（'+esc(homeCity())+'）</button>'+
-    '<button class="actbtn" id="btnMigrantExp">导出务工统计明细</button>'+
+    row('省外务工',st.out)+row('外出务工（全部）',st.total)+row('整户外出务工',st.whole)+
+    row('省内务工',st.inProvince)+row('省内市外务工',st.inCityOut)+row('市内务工',st.inCity)+
+    '<div style="display:flex;gap:8px;margin-top:9px;flex-wrap:nowrap">'+
+    '<button class="actbtn" id="btnLocHomeProv" style="flex:1;min-width:0">定位：本省<br><small>'+esc(homeProvince())+'</small></button>'+
+    '<button class="actbtn" id="btnLocHomeCity" style="flex:1;min-width:0">定位：本市<br><small>'+esc(homeCity())+'</small></button>'+
     '</div></div></div>';
+}
+var PROVINCE_CITIES={
+  '云南省':['宣威市','昆明市','曲靖市','玉溪市','保山市','昭通市','丽江市','普洱市','临沧市',
+    '楚雄彝族自治州','红河哈尼族彝族自治州','文山壮族苗族自治州','西双版纳傣族自治州',
+    '大理白族自治州','德宏傣族景颇族自治州','怒江傈僳族自治州','迪庆藏族自治州'],
+  '贵州省':['贵阳市','遵义市','六盘水市','安顺市','毕节市','铜仁市',
+    '黔西南布依族苗族自治州','黔东南苗族侗族自治州','黔南布依族苗族自治州'],
+  '四川省':['成都市','自贡市','攀枝花市','泸州市','德阳市','绵阳市','广元市','遂宁市','内江市','乐山市','宜宾市','达州市'],
+  '广东省':['广州市','深圳市','珠海市','佛山市','东莞市','中山市','惠州市','汕头市','湛江市','茂名市','肇庆市','梅州市'],
+  '浙江省':['杭州市','宁波市','温州市','嘉兴市','湖州市','绍兴市','金华市','衢州市','舟山市','台州市','丽水市'],
+  '江苏省':['南京市','无锡市','徐州市','常州市','苏州市','南通市','连云港市','淮安市','盐城市','扬州市','镇江市','泰州市','宿迁市'],
+  '河南省':['郑州市','开封市','洛阳市','平顶山市','安阳市','鹤壁市','新乡市','焦作市','濮阳市','许昌市','漯河市','南阳市'],
+  '山东省':['济南市','青岛市','淄博市','枣庄市','东营市','烟台市','潍坊市','济宁市','泰安市','威海市','日照市','临沂市'],
+  '湖南省':['长沙市','株洲市','湘潭市','衡阳市','邵阳市','岳阳市','常德市','张家界市','益阳市','郴州市','永州市','怀化市'],
+  '湖北省':['武汉市','黄石市','十堰市','宜昌市','襄阳市','鄂州市','荆门市','孝感市','荆州市','黄冈市','咸宁市','随州市'],
+  '广西壮族自治区':['南宁市','柳州市','桂林市','梧州市','北海市','防城港市','钦州市','贵港市','玉林市','百色市','河池市','来宾市','崇左市']
+};
+function homeCityOptions(prov,includeCurrent){
+  prov=String(prov||'').trim();
+  var list=(PROVINCE_CITIES[prov]||[]).slice();
+  if(!list.length){
+    var short=prov.replace(/省|市|自治区|特别行政区|壮族|回族|维吾尔|自治/g,'');
+    list=[short?short+'市':''].filter(Boolean);
+  }
+  if(includeCurrent!==false){
+    var cur=String(homeCity()||'').trim();
+    if(cur&&list.indexOf(cur)<0)list.unshift(cur);
+  }
+  return list;
 }
 function editHomeRegion(kind){
   var isProv=kind==='province',cur=isProv?homeProvince():homeCity();
-  var opts=isProv?PROVINCES.map(function(p){return p[1]}):[homeCity(),'贵阳市','遵义市','六盘水市','安顺市','毕节市','铜仁市','黔西南布依族苗族自治州','黔东南苗族侗族自治州','黔南布依族苗族自治州'];
+  var opts=isProv?PROVINCES.map(function(p){return p[1]}):homeCityOptions(homeProvince());
   var seen={};opts=opts.filter(function(o){if(seen[o])return false;seen[o]=1;return true});
   document.getElementById('sheet').innerHTML='<h3>设置'+(isProv?'本省':'本级市')+'</h3>'+
     '<div class="fld"><label>'+(isProv?'本省':'本级市')+'</label><select id="hrVal">'+
@@ -2894,22 +3141,42 @@ function editHomeRegion(kind){
   document.getElementById('mask').classList.add('show');
   document.getElementById('sheet').classList.add('show');
   document.getElementById('hrSave').onclick=function(){
-    DB.set(isProv?'homeProvince':'homeCity',document.getElementById('hrVal').value);
-    closeSheet();toast('已保存，统计已更新');renderModule();
+    var val=document.getElementById('hrVal').value;
+    if(isProv){
+      DB.set('homeProvince',val);
+      /* 省份变化后，原城市若不属于该省，自动切到该省首个预设市，避免省市不对应 */
+      var cities=homeCityOptions(val,false),curCity=String(homeCity()||'').trim();
+      if(cities.indexOf(curCity)<0&&cities.length)DB.set('homeCity',cities[0]);
+    }else{
+      DB.set('homeCity',val);
+    }
+    closeSheet();toast('已保存，省市已对应更新');renderModule();
   };
 }
 function exportMigrantStats(){
   var st=migrantStats();
-  var head=['类别','姓名','身份证号','村组','省','市','务工地址','户号/户主'];
+  var head=['类别','姓名','身份证号','村组','省','市','务工地址','户号/户主','是否整户外出'];
   var rows=[head],labelMap={out:'省外务工',inProvince:'省内务工',inCityOut:'省内市外务工',inCity:'市内务工'};
   Object.keys(labelMap).forEach(function(k){
-    st[k].list.forEach(function(v){
-      var villager=(D.villagers||[]).filter(function(x){return String(x.idCard||'').trim().toUpperCase()===String(v.idCard||'').trim().toUpperCase()})[0];
-      rows.push([labelMap[k],v.name||'',v.idCard||'',v.groupName||'',v.province||'',v.city||'',v.outgoingPlace||'',villager?(villager.householdCode||villager.name):'']);
-    });
+    st[k].list.forEach(function(v){rows.push(migrantExportRow(v,labelMap[k],st))});
   });
+  rows.push([]);
+  rows.push(['统计汇总','户数','人数']);
+  rows.push(['省外务工',st.out.hu,st.out.ren]);
+  rows.push(['外出务工（全部）',st.total.hu,st.total.ren]);
+  rows.push(['整户外出务工',st.whole.hu,st.whole.ren]);
+  rows.push(['省内务工',st.inProvince.hu,st.inProvince.ren]);
+  rows.push(['省内市外务工',st.inCityOut.hu,st.inCityOut.ren]);
+  rows.push(['市内务工',st.inCity.hu,st.inCity.ren]);
   downloadText(toCSV(rows),'外出务工统计_'+todayStr()+'.csv','text/csv;charset=utf-8');
   toast('已导出务工统计明细');
+}
+function migrantExportRow(v,label,st){
+  var vid=String(v.idCard||'').trim().toUpperCase();
+  var villager=(D.villagers||[]).filter(function(x){return String(x.idCard||'').trim().toUpperCase()===vid})[0];
+  var k=migrantHouseholdKeyOf(v);
+  return [label,v.name||'',v.idCard||'',v.groupName||'',v.province||'',v.city||'',v.outgoingPlace||'',
+    villager?(villager.householdCode||villager.name):'',(st&&st.wholeKeys&&st.wholeKeys[k])?'是':'否'];
 }
 /* 家庭人口：按户号分组，结合与户主关系/户主信息自动统计在世人数 */
 function familyKeyOf(v){
@@ -3092,7 +3359,7 @@ function renderMe(fromModule){
    '<button class="btn-edit" style="flex:1;padding:11px;border-radius:10px" id="btnReg2">注册账号</button>'+
    '<button class="btn-del" style="flex:1;padding:11px;border-radius:10px" id="btnForgot2">找回密码</button></div></div>'+
    '<div class="grp"><h4>'+ic('doc')+' 关于</h4>'+
-   '<div class="drow"><span class="k">版本</span><span class="v">手机版 v2.44</span></div>'+
+   '<div class="drow"><span class="k">版本</span><span class="v">手机版 v2.45</span></div>'+
    '<div class="drow"><span class="k">功能模块</span><span class="v">16 个</span></div></div></div>'+
    '<div class="note">智慧村务 · 为了方便在手机上使用而设计</div>';
   var bsv=document.getElementById('btnSaveVillage');
@@ -3156,6 +3423,7 @@ function openDetail(store,id,from){
       var val=o.fixed!=null?o.fixed:v[o.k];
       if(Array.isArray(val))val=val.join('、');
       var valHtml=(o.f&&o.f.t==='tel'&&val)?telLink(val):esc(val||'—');
+      if(store==='villagers'&&o.k==='age'&&villagerAgeText(v))valHtml=esc(villagerAgeText(v));
       if(o.k==='prodItems'&&val){
         var pr=parseProdRows(val);
         valHtml=pr.length?pr.map(function(r){
@@ -3487,7 +3755,11 @@ function openForm(store,id){
       var birth=b.slice(0,4)+'-'+b.slice(4,6)+'-'+b.slice(6,8);
       var age=ageFromId(id);
       var e1=document.querySelector('#p-form [data-k=birthday]');if(e1&&!e1.value)e1.value=birth;
-      var e2=document.querySelector('#p-form [data-k=age]');if(e2&&!e2.value&&age)e2.value=age;
+      var e2=document.querySelector('#p-form [data-k=age]');
+      if(e2){
+        if(baseStore(curFormStore)==='villagers')e2.value=ageTextFromId(id);
+        else if(!e2.value&&age)e2.value=age;
+      }
       var e3=document.querySelector('#p-form [data-k=gender]');if(e3&&!e3.value)e3.value=(+id.slice(16,17)%2)?'男':'女';
     };
     idEl.addEventListener('input',fillById);idEl.addEventListener('change',fillById);fillById();
@@ -4207,7 +4479,6 @@ var curTopActOverride=null;
 document.getElementById('btnTopAct').onclick=function(){
   if(curTopActOverride){var fn=curTopActOverride;fn();return}
   if(curTab==='villagers'){openForm('villagers',null)}
-  else if(curStore==='photoAlbums'){openForm('photoAlbums',null)}
   else if(curStore&&storeWritable(curStore)){
     openForm(curStore,null);
   }
