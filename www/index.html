@@ -1501,7 +1501,10 @@ function rebuildDemoStores(){
   var civilCats=['低保A类','低保B类','低保C类','特困','低保边缘家庭'];
   fill('civil',Array.prototype.map.call([0,1,2,3,4,5,6,7,8,9,10,11],function(i){
     var v=at(i*41+3),cat=civilCats[i%civilCats.length];
-    return P(i,{category:cat,subCategory:cat==='特困'?(i%3===0?'具备生活自理能力':(i%3===1?'部分丧失生活自理能力':'完全丧失生活自理能力')):'',
+    var head=householderOf(v.householdCode)||v;
+    return P(i,{category:cat,householder:head.name||v.householder||'',householderIdCard:head.idCard||'',
+      name:v.name||'',memberIdCard:v.idCard||'',
+      subCategory:cat==='特困'?(i%3===0?'具备生活自理能力':(i%3===1?'部分丧失生活自理能力':'完全丧失生活自理能力')):'',
       supportMode:cat==='特困'?(i%2?'分散供养':'集中供养'):'',amount:String(300+i*50),status:'在享',
       guardianName:'',guardianPhone:'',bankName:'',bankCard:'',address:v.houseNumber||'',remark:''},v);
   }));
@@ -1739,6 +1742,12 @@ function validateDemoLogic(){
       if(id&&!idmap[id])issues.push(k+'身份证未关联村民：'+(v.name||id));
       if(v.householdCode&&idmap[id]&&idmap[id].householdCode!==v.householdCode)issues.push(k+'户号不符：'+(v.name||''));
     });
+  });
+  (D.civil||[]).forEach(function(v){
+    var hid=normalizedId(v.householderIdCard||''),mid=normalizedId(v.memberIdCard||v.idCard||'');
+    if(hid&&!idmap[hid])issues.push('民政户主身份证未关联村民：'+(v.householder||''));
+    if(mid&&!idmap[mid])issues.push('民政家庭成员身份证未关联村民：'+(v.name||''));
+    if(hid&&idmap[hid]&&String(v.householder||'').trim()&&idmap[hid].name!==v.householder)issues.push('民政户主姓名与身份证不符：'+v.householder);
   });
   (D.blendedFamily||[]).forEach(function(v){
     var h=idmap[normalizedId(v.householderIdCard)],s=idmap[normalizedId(v.spouseIdCard)];
@@ -2768,12 +2777,24 @@ function statHuRen(records,idGetter){
   });
   return {hu:Object.keys(hs).length,ren:Object.keys(ids).length,ids:ids};
 }
+/* 民政帮扶专用口径：户数按“低保户主/户主身份证号”去重，人数按家庭成员记录去重 */
+function civilHuRen(records){
+  var heads={},ids={};
+  (records||[]).forEach(function(v){
+    var hid=normalizedId(v.householderIdCard||'');
+    var hname=String(v.householder||'').trim();
+    if(hid||hname)heads[hid?('id:'+hid):('n:'+hname)]=1;
+    var mid=normalizedId(v.memberIdCard||v.idCard||hid);
+    if(mid)ids[mid]=1;
+    else if(String(v.name||'').trim())ids['n:'+String(v.name).trim()]=1;
+  });
+  return {hu:Object.keys(heads).length,ren:Object.keys(ids).length,ids:ids};
+}
 /* 低保各类别统计 */
 function dibaoStats(){
   var out={};['低保A类','低保B类','低保C类'].forEach(function(cat){
     var arr=(D.civil||[]).filter(function(v){return String(v.category||'')===cat});
-    var s=statHuRen(arr,function(v){return v.memberIdCard||v.idCard});
-    out[cat]=s;
+    out[cat]=civilHuRen(arr);
   });
   return out;
 }
@@ -2841,7 +2862,7 @@ function civilSummary(store){
   var list=getStoreList(store),rows='',expId='btnCivilStatExp';
   if(store==='__civil_low'){
     var st=dibaoStats();
-    rows=statRow('合计',statHuRen(list,function(v){return v.memberIdCard||v.idCard}))+
+    rows=statRow('合计',civilHuRen(list))+
       statRow('低保A类',st['低保A类'])+statRow('低保B类',st['低保B类'])+statRow('低保C类',st['低保C类']);
   }else if(store==='__civil_special'){
     var t=tekunStats();
@@ -3739,7 +3760,7 @@ function profileStats(list){
   var low=civil.filter(function(v){return civilCatOf(v)==='低保'});
   var tekun=civil.filter(function(v){return civilCatOf(v)==='特困'});
   var margin=civil.filter(function(v){return civilCatOf(v)==='低保边缘家庭'});
-  var lowHu={};low.forEach(function(v){lowHu[hkOf(v)]=1});
+  var lowCount=civilHuRen(low);
   var poverty=(D.poverty||[]).filter(inG);
   var monitors=(D.monitor||[]).filter(inG);
   var cats={
@@ -3768,7 +3789,7 @@ function profileStats(list){
   var hs=householdStats(list);
   var o={population:hs.population,households:hs.households,
     death:deathCount,newborn:babies.length,newbornBoy:newbornBoy,newbornGirl:newbornGirl,
-    dibaoHu:Object.keys(lowHu).length,dibaoRen:low.length,
+    dibaoHu:lowCount.hu,dibaoRen:lowCount.ren,
     tekunHu:countHU(tekun),tekunRen:tekun.length,
     marginHu:countHU(margin),marginRen:margin.length,
     canji:canji,party:party,
@@ -3885,7 +3906,7 @@ function renderMe(fromModule){
    '<button class="btn-edit" style="flex:1;padding:11px;border-radius:10px" id="btnReg2">注册账号</button>'+
    '<button class="btn-del" style="flex:1;padding:11px;border-radius:10px" id="btnForgot2">找回密码</button></div></div>'+
    '<div class="grp"><h4>'+ic('doc')+' 关于</h4>'+
-   '<div class="drow"><span class="k">版本</span><span class="v">手机版 v2.49</span></div>'+
+   '<div class="drow"><span class="k">版本</span><span class="v">手机版 v2.50</span></div>'+
    '<div class="drow"><span class="k">功能模块</span><span class="v">16 个</span></div></div></div>'+
    '<div class="note">智慧村务 · 为了方便在手机上使用而设计</div>';
   var bsv=document.getElementById('btnSaveVillage');
