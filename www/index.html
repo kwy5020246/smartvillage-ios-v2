@@ -1554,9 +1554,11 @@ function rebuildDemoStores(){
     return o;
   }));
 
-  /* 社保 / 养老补贴 / 城乡医保：老年村民，年龄由身份证派生 */
+  /* 养老保险台账：以接近60岁（45—60岁）人员为主，缴费年限参差，便于演示“60岁前缴满15年”预警（仅<=60岁参与）；养老补贴/医保沿用老年村民 */
+  var nearRetire=vs.filter(function(v){var a=ageFromId(v.idCard);return a>=45&&a<=60});
+  if(!nearRetire.length)nearRetire=vs.slice(0,6);
   fill('socialLedger',Array.prototype.map.call([0,1,2,3,4,5,6,7,8,9,10,11],function(i){
-    var v=elders[i%elders.length],n=8+i%6;
+    var v=nearRetire[i%nearRetire.length],n=8+i%6;
     return P(i+600,{payYears:String(n),payMarks:marks(n)},v);
   }));
   fill('pensionSubsidy',Array.prototype.map.call([0,1,2,3,4,5,6,7,8,9,10,11],function(i){
@@ -2961,6 +2963,8 @@ function pensionWarnings(){
     var age=num(v.age)||ageFromId(v.idCard);
     if(!age&&v.birthday){var b=new Date(v.birthday);if(!isNaN(b.getTime()))age=Math.max(0,new Date().getFullYear()-b.getFullYear()-1)}
     if(!age)return;
+    /* 缴费年限预警只对60岁（含）以下人员生效，已满60周岁不参与预警 */
+    if(age>60)return;
     var paid=pensionPaidYears(v);
     var left=Math.max(0,60-age),can=paid+left;
     if(can<15)out.push({v:v,age:age,paid:paid,left:left,can:can});
@@ -2994,7 +2998,7 @@ function renderPensionWarningPage(){
     '<div class="sub">不能正常在60岁前缴费满15年 · '+keys.length+' 个村组</div></div>'+
     '<div class="actbar"><button class="actbtn" id="btnPwExp" style="width:100%">'+ic('export')+' 一键导出预警名单</button></div>'+
     '<div class="list">'+(list||'<div class="empty">'+ic('check')+'暂无预警人员</div>')+'</div>'+
-    '<div class="note">缴费年限按 2012—2031 年“已缴费”标识自动统计；点击村组查看具体人员</div>';
+    '<div class="note">仅对60岁（含）以下人员预警；缴费年限按 2012—2031 年“已缴费”标识自动统计；点击村组查看具体人员</div>';
   document.getElementById('btnPwExp').onclick=exportPensionWarnings;
   document.querySelectorAll('#p-module [data-pwg]').forEach(function(el){el.onclick=function(){
     pensionWarnGroup=el.dataset.pwg;renderPensionWarningGroup();
@@ -3906,7 +3910,7 @@ function renderMe(fromModule){
    '<button class="btn-edit" style="flex:1;padding:11px;border-radius:10px" id="btnReg2">注册账号</button>'+
    '<button class="btn-del" style="flex:1;padding:11px;border-radius:10px" id="btnForgot2">找回密码</button></div></div>'+
    '<div class="grp"><h4>'+ic('doc')+' 关于</h4>'+
-   '<div class="drow"><span class="k">版本</span><span class="v">手机版 v2.50</span></div>'+
+   '<div class="drow"><span class="k">版本</span><span class="v">手机版 v2.51</span></div>'+
    '<div class="drow"><span class="k">功能模块</span><span class="v">16 个</span></div></div></div>'+
    '<div class="note">智慧村务 · 为了方便在手机上使用而设计</div>';
   var bsv=document.getElementById('btnSaveVillage');
